@@ -1,0 +1,656 @@
+openapi: 3.1.0
+info:
+  title: API Orbitale
+  version: 1.0.0
+  summary: Billetterie d'événements
+  description: |
+    API REST de la plateforme Orbitale.
+    Les erreurs suivent la RFC 9457 (application/problem+json).
+  contact:
+    name: Équipe API Orbitale
+    email: api@orbitale.test
+servers:
+  - url: http://localhost:3000
+    description: Développement local
+tags:
+  - name: Événements
+    description: Catalogue des événements
+  - name: Billets
+    description: Billets des commandes
+  - name: Commandes
+    description: Achats de billets
+  - name: Scans
+    description: Contrôle des billets à l'entrée
+
+paths:
+  /v1/events/{eventId}:
+    get:
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      tags: [Événements]
+      operationId: getEvent
+      summary: Lire un événement
+      responses:
+        "200":
+          description: L'événement demandé
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Event" }
+              example:
+                id: 6f1c2b8e-4f3a-4e8b-9a51-2d7c0f9e1a23
+                title: Nuit électro
+                description: null
+                venue: Le Zénith, Paris
+                startsAt: "2027-03-19T20:00:00.000Z"
+                capacity: 6000
+                remaining: 5874
+                price: 3900
+                currency: EUR
+                status: published
+                createdAt: "2026-11-20T10:00:00.000Z"
+                updatedAt: "2026-11-20T10:00:00.000Z"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+    patch:
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      tags: [Événements]
+      operationId: patchEvent
+      summary: Modifier un événement
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EventPatch" }
+      responses:
+        "200":
+          description: L'événement modifié
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Event" }
+              examples:
+                default: { $ref: "#/components/examples/Event" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Validation" }
+    delete:
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      tags: [Événements]
+      operationId: deleteEvent
+      summary: Supprimer un événement
+      description: Seul un événement sans billets vendus peut être supprimé.
+      responses:
+        "204":
+          description: L'événement a été supprimé
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
+  /v1/events:
+    get:
+      tags: [Événements]
+      operationId: listEvents
+      summary: Lister les événements
+      responses:
+        "200":
+          description: La liste des événements
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Event" }
+              examples:
+                default: { $ref: "#/components/examples/EventList" }
+    post:
+      tags: [Événements]
+      operationId: createEvent
+      summary: Créer un événement
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EventCreate" }
+            example:
+              title: Nuit électro
+              venue: Le Zénith, Paris
+              startsAt: "2027-03-19T20:00:00Z"
+              capacity: 6000
+              price: 3900
+              status: published
+      responses:
+        "201":
+          description: L'événement a été créé
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Event" }
+              examples:
+                default: { $ref: "#/components/examples/Event" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "422": { $ref: "#/components/responses/Validation" }
+
+  /v1/tickets/{ticketId}:
+    parameters:
+      - $ref: "#/components/parameters/TicketId"
+    get:
+      tags: [Billets]
+      operationId: getTicket
+      summary: Lire un billet
+      responses:
+        "200":
+          description: Le billet demandé
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Ticket" }
+              examples:
+                default: { $ref: "#/components/examples/Ticket" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/orders:
+    post:
+      tags: [Commandes]
+      operationId: createOrder
+      summary: Créer une commande
+      description: Crée la commande et ses billets. Renvoie 409 si l'événement n'a plus assez de places.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrderCreate" }
+            example:
+              eventId: 6f1c2b8e-4f3a-4e8b-9a51-2d7c0f9e1a23
+              quantity: 2
+              buyerEmail: camille@orbitale.test
+      responses:
+        "201":
+          description: La commande a été créée
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+              examples:
+                default: { $ref: "#/components/examples/Order" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Validation" }
+
+  /v1/orders/{orderId}:
+    get:
+      parameters:
+        - $ref: "#/components/parameters/OrderId"
+      tags: [Commandes]
+      operationId: getOrder
+      summary: Lire une commande
+      responses:
+        "200":
+          description: La commande demandée
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+              examples:
+                default: { $ref: "#/components/examples/Order" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+    patch:
+      parameters:
+        - $ref: "#/components/parameters/OrderId"
+      tags: [Commandes]
+      operationId: patchOrder
+      summary: Annuler une commande
+      description: Annule la commande avec `{"status":"cancelled"}`. Renvoie 409 si elle ne peut plus changer d'état (par exemple si un billet a été utilisé).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/OrderPatch" }
+            example:
+              status: cancelled
+      responses:
+        "200":
+          description: La commande mise à jour
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Order" }
+              examples:
+                default: { $ref: "#/components/examples/OrderCancelled" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Validation" }
+
+  /v1/orders/{orderId}/tickets:
+    get:
+      parameters:
+        - $ref: "#/components/parameters/OrderId"
+      tags: [Commandes]
+      operationId: listOrderTickets
+      summary: Lister les billets d'une commande
+      responses:
+        "200":
+          description: Les billets de la commande
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/Ticket" }
+              examples:
+                default: { $ref: "#/components/examples/TicketList" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /v1/scans:
+    post:
+      tags: [Scans]
+      operationId: createScan
+      summary: Enregistrer un scan
+      description: Journalise une tentative de validation d'un billet. Un billet refusé donne quand même un 201 avec `decision` valant `rejected`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ScanCreate" }
+            example:
+              ticketId: 3b9d2f4a-7c1e-4a6b-8d52-1e0f9c7a4b35
+              gateId: gate-nord-1
+      responses:
+        "201":
+          description: Le scan a été enregistré
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Scan" }
+              examples:
+                default: { $ref: "#/components/examples/Scan" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Validation" }
+
+  /v1/scans/{scanId}:
+    get:
+      parameters:
+        - $ref: "#/components/parameters/ScanId"
+      tags: [Scans]
+      operationId: getScan
+      summary: Lire le résultat d'un scan
+      responses:
+        "200":
+          description: Le scan demandé
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Scan" }
+              examples:
+                default: { $ref: "#/components/examples/Scan" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+components:
+  parameters:
+    ScanId:
+      name: scanId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    OrderId:
+      name: orderId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    EventId:
+      name: eventId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    TicketId:
+      name: ticketId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+
+  examples:
+    Event:
+      value:
+        id: 6f1c2b8e-4f3a-4e8b-9a51-2d7c0f9e1a23
+        title: Nuit électro
+        description: null
+        venue: Le Zénith, Paris
+        startsAt: "2027-03-19T20:00:00.000Z"
+        capacity: 6000
+        remaining: 5874
+        price: 3900
+        currency: EUR
+        status: published
+        createdAt: "2026-11-20T10:00:00.000Z"
+        updatedAt: "2026-11-20T10:00:00.000Z"
+    EventList:
+      value:
+        data:
+          - id: 6f1c2b8e-4f3a-4e8b-9a51-2d7c0f9e1a23
+            title: Nuit électro
+            description: null
+            venue: Le Zénith, Paris
+            startsAt: "2027-03-19T20:00:00.000Z"
+            capacity: 6000
+            remaining: 5874
+            price: 3900
+            currency: EUR
+            status: published
+            createdAt: "2026-11-20T10:00:00.000Z"
+            updatedAt: "2026-11-20T10:00:00.000Z"
+    Ticket:
+      value:
+        id: 3b9d2f4a-7c1e-4a6b-8d52-1e0f9c7a4b35
+        orderId: 8a4e6d10-52b7-4c39-9f1a-6d2b7e3c5a18
+        eventId: 6f1c2b8e-4f3a-4e8b-9a51-2d7c0f9e1a23
+        code: ORB-9F3A7C21B0D4
+        status: valid
+        usedAt: null
+    TicketList:
+      value:
+        data:
+          - id: 3b9d2f4a-7c1e-4a6b-8d52-1e0f9c7a4b35
+            orderId: 8a4e6d10-52b7-4c39-9f1a-6d2b7e3c5a18
+            eventId: 6f1c2b8e-4f3a-4e8b-9a51-2d7c0f9e1a23
+            code: ORB-9F3A7C21B0D4
+            status: valid
+            usedAt: null
+          - id: 5c7e1a92-0d3b-4f68-a4e5-9b1c2d8f6e70
+            orderId: 8a4e6d10-52b7-4c39-9f1a-6d2b7e3c5a18
+            eventId: 6f1c2b8e-4f3a-4e8b-9a51-2d7c0f9e1a23
+            code: ORB-1E5B8D3A9C62
+            status: valid
+            usedAt: null
+    Order:
+      value:
+        id: 8a4e6d10-52b7-4c39-9f1a-6d2b7e3c5a18
+        eventId: 6f1c2b8e-4f3a-4e8b-9a51-2d7c0f9e1a23
+        quantity: 2
+        buyerEmail: camille@orbitale.test
+        status: confirmed
+        totalAmount: 7800
+        tickets:
+          - id: 3b9d2f4a-7c1e-4a6b-8d52-1e0f9c7a4b35
+            orderId: 8a4e6d10-52b7-4c39-9f1a-6d2b7e3c5a18
+            eventId: 6f1c2b8e-4f3a-4e8b-9a51-2d7c0f9e1a23
+            code: ORB-9F3A7C21B0D4
+            status: valid
+            usedAt: null
+          - id: 5c7e1a92-0d3b-4f68-a4e5-9b1c2d8f6e70
+            orderId: 8a4e6d10-52b7-4c39-9f1a-6d2b7e3c5a18
+            eventId: 6f1c2b8e-4f3a-4e8b-9a51-2d7c0f9e1a23
+            code: ORB-1E5B8D3A9C62
+            status: valid
+            usedAt: null
+        createdAt: "2026-11-25T14:30:00.000Z"
+    OrderCancelled:
+      value:
+        id: 8a4e6d10-52b7-4c39-9f1a-6d2b7e3c5a18
+        eventId: 6f1c2b8e-4f3a-4e8b-9a51-2d7c0f9e1a23
+        quantity: 2
+        buyerEmail: camille@orbitale.test
+        status: cancelled
+        totalAmount: 7800
+        tickets:
+          - id: 3b9d2f4a-7c1e-4a6b-8d52-1e0f9c7a4b35
+            orderId: 8a4e6d10-52b7-4c39-9f1a-6d2b7e3c5a18
+            eventId: 6f1c2b8e-4f3a-4e8b-9a51-2d7c0f9e1a23
+            code: ORB-9F3A7C21B0D4
+            status: cancelled
+            usedAt: null
+          - id: 5c7e1a92-0d3b-4f68-a4e5-9b1c2d8f6e70
+            orderId: 8a4e6d10-52b7-4c39-9f1a-6d2b7e3c5a18
+            eventId: 6f1c2b8e-4f3a-4e8b-9a51-2d7c0f9e1a23
+            code: ORB-1E5B8D3A9C62
+            status: cancelled
+            usedAt: null
+        createdAt: "2026-11-25T14:30:00.000Z"
+    Scan:
+      value:
+        id: d41f7a63-9e28-4b05-8c36-2a5e1f9d7b84
+        ticketId: 3b9d2f4a-7c1e-4a6b-8d52-1e0f9c7a4b35
+        gateId: gate-nord-1
+        scannedAt: "2027-03-19T19:42:10.000Z"
+        decision: accepted
+
+  responses:
+    NotFound:
+      description: Ressource introuvable
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          example:
+            type: "https://api.orbitale.test/problems/not-found"
+            title: Ressource introuvable
+            status: 404
+            detail: La ressource demandée est introuvable.
+    BadRequest:
+      description: Requête mal formée
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          example:
+            type: "https://api.orbitale.test/problems/bad-request"
+            title: Requête mal formée
+            status: 400
+            detail: La requête ne peut pas être interprétée.
+    Validation:
+      description: Les données ne respectent pas les règles de validation
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ValidationProblem" }
+          example:
+            type: "https://api.orbitale.test/problems/validation"
+            title: Données invalides
+            status: 422
+            detail: Une ou plusieurs données sont invalides.
+            errors:
+              - field: title
+                message: Le titre doit contenir au moins 3 caractères.
+    Conflict:
+      description: Action incompatible avec l'état actuel de la ressource
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          example:
+            type: "https://api.orbitale.test/problems/conflict"
+            title: Conflit
+            status: 409
+            detail: L'action est incompatible avec l'état actuel de la ressource.
+
+  headers:
+    Location:
+      description: URI de la ressource créée
+      schema: { type: string }
+
+  schemas:
+    Problem:
+      type: object
+      description: Erreur au format RFC 9457
+      required: [type, title, status]
+      properties:
+        type:
+          {
+            type: string,
+            format: uri,
+            example: "https://api.orbitale.test/problems/not-found",
+          }
+        title: { type: string, example: Ressource introuvable }
+        status: { type: integer, example: 404 }
+        detail: { type: string, example: Événement introuvable }
+        instance:
+          {
+            type: string,
+            example: /v1/events/6f1c2b8e-4f3a-4e8b-9a51-2d7c0f9e1a23,
+          }
+
+    ValidationProblem:
+      allOf:
+        - $ref: "#/components/schemas/Problem"
+        - type: object
+          required: [errors]
+          properties:
+            errors:
+              type: array
+              items:
+                type: object
+                required: [field, message]
+                properties:
+                  field: { type: string }
+                  message: { type: string }
+
+    Event:
+      type: object
+      required:
+        [
+          id,
+          title,
+          venue,
+          startsAt,
+          capacity,
+          remaining,
+          price,
+          currency,
+          status,
+          createdAt,
+          updatedAt,
+        ]
+      properties:
+        id: { type: string, format: uuid, readOnly: true }
+        title: { type: string, minLength: 3, maxLength: 120 }
+        description: { type: [string, "null"], maxLength: 2000 }
+        venue: { type: string, minLength: 2, maxLength: 120 }
+        startsAt: { type: string, format: date-time }
+        capacity: { type: integer, minimum: 1, maximum: 100000 }
+        remaining:
+          {
+            type: integer,
+            readOnly: true,
+            description: Places encore disponibles,
+          }
+        price:
+          {
+            type: integer,
+            minimum: 0,
+            description: "Prix en centimes (3900 = 39,00 €)",
+          }
+        currency: { type: string, enum: [EUR] }
+        status: { type: string, enum: [draft, published, cancelled] }
+        createdAt: { type: string, format: date-time, readOnly: true }
+        updatedAt: { type: string, format: date-time, readOnly: true }
+
+    EventCreate:
+      type: object
+      additionalProperties: false
+      required: [title, venue, startsAt, capacity, price]
+      properties:
+        title: { type: string, minLength: 3, maxLength: 120 }
+        description: { type: [string, "null"], maxLength: 2000 }
+        venue: { type: string, minLength: 2, maxLength: 120 }
+        startsAt: { type: string, format: date-time }
+        capacity: { type: integer, minimum: 1, maximum: 100000 }
+        price: { type: integer, minimum: 0, description: Prix en centimes }
+        status: { type: string, enum: [draft, published], default: draft }
+
+    EventPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        title: { type: string, minLength: 3, maxLength: 120 }
+        description: { type: [string, "null"], maxLength: 2000 }
+        venue: { type: string, minLength: 2, maxLength: 120 }
+        startsAt: { type: string, format: date-time }
+        capacity: { type: integer, minimum: 1, maximum: 100000 }
+        price: { type: integer, minimum: 0, description: Prix en centimes }
+        status: { type: string, enum: [draft, published, cancelled] }
+
+    Ticket:
+      type: object
+      required: [id, orderId, eventId, code, status, usedAt]
+      properties:
+        id: { type: string, format: uuid, readOnly: true }
+        orderId: { type: string, format: uuid, readOnly: true }
+        eventId: { type: string, format: uuid, readOnly: true }
+        code: { type: string, pattern: "^ORB-[A-F0-9]{12}$", readOnly: true }
+        status: { type: string, enum: [valid, used, cancelled], readOnly: true }
+        usedAt: { type: [string, "null"], format: date-time, readOnly: true }
+
+    OrderCreate:
+      type: object
+      additionalProperties: false
+      required: [eventId, quantity, buyerEmail]
+      properties:
+        eventId: { type: string, format: uuid }
+        quantity: { type: integer, minimum: 1, maximum: 10 }
+        buyerEmail: { type: string, format: email }
+
+    Order:
+      type: object
+      required:
+        [
+          id,
+          eventId,
+          quantity,
+          buyerEmail,
+          status,
+          totalAmount,
+          tickets,
+          createdAt,
+        ]
+      properties:
+        id: { type: string, format: uuid, readOnly: true }
+        eventId: { type: string, format: uuid, readOnly: true }
+        quantity: { type: integer, minimum: 1, maximum: 10, readOnly: true }
+        buyerEmail: { type: string, format: email, readOnly: true }
+        status: { type: string, enum: [confirmed, cancelled], readOnly: true }
+        totalAmount:
+          type: integer
+          minimum: 0
+          readOnly: true
+          description: "Total en centimes (quantité × prix de l'événement)"
+        tickets:
+          type: array
+          readOnly: true
+          items: { $ref: "#/components/schemas/Ticket" }
+        createdAt: { type: string, format: date-time, readOnly: true }
+
+    OrderPatch:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: { type: string, enum: [cancelled] }
+
+    ScanCreate:
+      type: object
+      additionalProperties: false
+      required: [ticketId, gateId]
+      properties:
+        ticketId: { type: string, format: uuid }
+        gateId: { type: string, minLength: 1, maxLength: 50 }
+
+    Scan:
+      type: object
+      required: [id, ticketId, gateId, scannedAt, decision]
+      properties:
+        id: { type: string, format: uuid, readOnly: true }
+        ticketId: { type: string, format: uuid, readOnly: true }
+        gateId: { type: string, readOnly: true }
+        scannedAt: { type: string, format: date-time, readOnly: true }
+        decision: { type: string, enum: [accepted, rejected], readOnly: true }
