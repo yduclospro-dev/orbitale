@@ -3,3 +3,4 @@
 import os
 
 DATABASE_PATH = os.getenv("DATABASE_PATH", "orbitale.db")
+DATABASE_URL = os.getenv("DATABASE_URL")

@@ -1,0 +1,321 @@
+{
+  "info": {
+    "name": "Orbitale — scénario de recette",
+    "description": "Collection de recette (S6). Exécution : npx newman run orbitale.postman_collection.json --env-var baseUrl=http://localhost:3000\nLes requêtes s'enchaînent : chaque étape enregistre ce dont la suivante a besoin. À partir de la séance 7, ajoute une première requête de connexion et l'en-tête Authorization.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:3000"
+    },
+    {
+      "key": "buyerEmail",
+      "value": "recette@orbitale.test"
+    },
+    {
+      "key": "eventId",
+      "value": ""
+    },
+    {
+      "key": "etag",
+      "value": ""
+    },
+    {
+      "key": "idemKey",
+      "value": ""
+    },
+    {
+      "key": "orderId",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Créer un événement",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('201 Created', () => pm.response.to.have.status(201));",
+              "pm.test('Location pointe vers la ressource', () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(pm.response.headers.get('Location')).to.eql(`/v1/events/${body.id}`);",
+              "  pm.collectionVariables.set('eventId', body.id);",
+              "});",
+              "pm.test('remaining = capacity à la création', () => {",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.remaining).to.eql(body.capacity);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/v1/events",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Recette Newman {{$randomInt}}\",\n  \"venue\": \"La Cigale, Paris\",\n  \"startsAt\": \"2030-05-01T20:00:00Z\",\n  \"capacity\": 3,\n  \"price\": 2000,\n  \"status\": \"published\"\n}"
+        }
+      }
+    },
+    {
+      "name": "2. Lire l'événement (ETag)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('200 et ETag présent', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.headers.get('ETag')).to.be.a('string');",
+              "  pm.collectionVariables.set('etag', pm.response.headers.get('ETag'));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/v1/events/{{eventId}}"
+      }
+    },
+    {
+      "name": "3. Modifier avec un If-Match périmé → 412",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "exec": [
+              "// On simule un client qui a lu une ancienne version",
+              "pm.variables.set('etagPerime', '\"perime\"');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('412 problem+json', () => {",
+              "  pm.response.to.have.status(412);",
+              "  pm.expect(pm.response.headers.get('Content-Type')).to.include('application/problem+json');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "If-Match",
+            "value": "{{etagPerime}}"
+          }
+        ],
+        "url": "{{baseUrl}}/v1/events/{{eventId}}",
+        "body": {
+          "mode": "raw",
+          "raw": "{ \"capacity\": 10 }"
+        }
+      }
+    },
+    {
+      "name": "4. Commander (Idempotency-Key)",
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "exec": [
+              "pm.collectionVariables.set('idemKey', pm.variables.replaceIn('{{$guid}}'));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('201 et 2 billets', () => {",
+              "  pm.response.to.have.status(201);",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.tickets).to.have.lengthOf(2);",
+              "  pm.collectionVariables.set('orderId', body.id);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{idemKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/v1/orders",
+        "body": {
+          "mode": "raw",
+          "raw": "{ \"eventId\": \"{{eventId}}\", \"quantity\": 2, \"buyerEmail\": \"{{buyerEmail}}\" }"
+        }
+      }
+    },
+    {
+      "name": "5. Rejouer la même commande → même id",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('pas de doublon', () => {",
+              "  pm.expect(pm.response.json().id).to.eql(pm.collectionVariables.get('orderId'));",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "{{idemKey}}"
+          }
+        ],
+        "url": "{{baseUrl}}/v1/orders",
+        "body": {
+          "mode": "raw",
+          "raw": "{ \"eventId\": \"{{eventId}}\", \"quantity\": 2, \"buyerEmail\": \"{{buyerEmail}}\" }"
+        }
+      }
+    },
+    {
+      "name": "6. Dépasser la capacité → 409",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('409 sold-out', () => pm.response.to.have.status(409));"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/v1/orders",
+        "body": {
+          "mode": "raw",
+          "raw": "{ \"eventId\": \"{{eventId}}\", \"quantity\": 2, \"buyerEmail\": \"{{buyerEmail}}\" }"
+        }
+      }
+    },
+    {
+      "name": "7. Données invalides → 422 avec la liste des erreurs",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('422 problem+json', () => {",
+              "  pm.response.to.have.status(422);",
+              "  pm.expect(pm.response.json().errors).to.be.an('array').that.is.not.empty;",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/v1/events",
+        "body": {
+          "mode": "raw",
+          "raw": "{ \"title\": \"x\", \"capacity\": -1 }"
+        }
+      }
+    },
+    {
+      "name": "8. Lire l'événement en v2",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('200 et représentation v2', () => {",
+              "  pm.response.to.have.status(200);",
+              "  const body = pm.response.json();",
+              "  pm.expect(body.id).to.eql(pm.collectionVariables.get('eventId'));",
+              "  pm.expect(body.name).to.match(/^Recette Newman /);",
+              "  pm.expect(body).not.to.have.property('title');",
+              "  pm.expect(body.price).to.deep.eql({ amount: 2000, currency: 'EUR' });",
+              "  pm.expect(body.remaining).to.eql(1);",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/v2/events/{{eventId}}"
+      }
+    },
+    {
+      "name": "9. Vérifier la dépréciation de la v1",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "exec": [
+              "pm.test('200 et en-têtes de dépréciation', () => {",
+              "  pm.response.to.have.status(200);",
+              "  pm.expect(pm.response.headers.get('Deprecation')).to.match(/^@\\d+$/);",
+              "  const sunset = pm.response.headers.get('Sunset');",
+              "  pm.expect(sunset).to.be.a('string');",
+              "  pm.expect(Number.isNaN(Date.parse(sunset))).to.eql(false);",
+              "  pm.expect(pm.response.headers.get('Link')).to.include('</v2/events>; rel=\"successor-version\"');",
+              "});"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/v1/events/{{eventId}}"
+      }
+    }
+  ]
+}

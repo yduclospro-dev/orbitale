@@ -4,7 +4,7 @@ Lancement : uvicorn app.main:app --reload --port 3000"""
 from fastapi import FastAPI, Request
 
 from . import config
-from .db import Database
+from .db import Database, PostgresDatabase
 from .errors import Problem, install_handlers, problem_response, unexpected_response
 from .routers import events as events_routes
 from .routers import orders as orders_routes
@@ -12,8 +12,12 @@ from .services.events import EventsService
 from .services.orders import OrdersService
 
 
-def create_app(db_path: str = config.DATABASE_PATH) -> FastAPI:
-    db = Database(db_path)
+def create_app(db_path: str | None = None) -> FastAPI:
+    if db_path is None:
+        db_path = config.DATABASE_URL or config.DATABASE_PATH
+        if config.DATABASE_URL and not db_path.startswith(("postgres://", "postgresql://")):
+            raise ValueError("DATABASE_URL doit utiliser postgres:// ou postgresql://")
+    db = PostgresDatabase(db_path) if db_path.startswith(("postgres://", "postgresql://")) else Database(db_path)
     app = FastAPI(title="API Orbitale", version="0.3.0")
     install_handlers(app)  # toutes les erreurs au format Problem Details (RFC 9457)
 

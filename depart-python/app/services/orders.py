@@ -5,7 +5,7 @@ import json
 import secrets
 import uuid
 
-from ..db import Database
+from ..db import Database, PostgresDatabase
 from ..errors import Problem, not_found
 from .events import now
 
@@ -23,7 +23,7 @@ def to_ticket(ticket: dict) -> dict:
 
 
 class OrdersService:
-    def __init__(self, db: Database):
+    def __init__(self, db: Database | PostgresDatabase):
         self.db = db
 
     def create(

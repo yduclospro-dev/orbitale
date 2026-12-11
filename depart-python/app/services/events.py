@@ -3,7 +3,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from ..db import Database
+from ..db import Database, PostgresDatabase
 from ..errors import Problem, not_found
 
 
@@ -46,7 +46,7 @@ def from_v2(data: dict) -> dict:
 
 
 class EventsService:
-    def __init__(self, db: Database):
+    def __init__(self, db: Database | PostgresDatabase):
         self.db = db
 
     def list(
@@ -76,11 +76,15 @@ class EventsService:
                 params.append(folded)
             else:
                 escaped = folded.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
-                conditions.append(
-                    "(unicode_casefold(title) LIKE ? ESCAPE '\\' OR "
-                    "(instr(title, char(0)) > 0 AND instr(unicode_casefold(title), ?) > 0))"
-                )
-                params.extend((f"%{escaped}%", folded))
+                if self.db.supports_embedded_nul:
+                    conditions.append(
+                        "(unicode_casefold(title) LIKE ? ESCAPE '\\' OR "
+                        "(instr(title, char(0)) > 0 AND instr(unicode_casefold(title), ?) > 0))"
+                    )
+                    params.extend((f"%{escaped}%", folded))
+                else:
+                    conditions.append("unicode_casefold(title) LIKE ? ESCAPE '\\'")
+                    params.append(f"%{escaped}%")
         if after is not None:
             starts_at, event_id = after
             comparison = "<" if descending else ">"

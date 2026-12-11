@@ -1,0 +1,31 @@
+# PostgreSQL pour Orbitale (S6)
+#   docker compose up -d
+#   DATABASE_URL=postgres://orbitale:orbitale@localhost:5432/orbitale
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: orbitale-postgres
+    environment:
+      POSTGRES_USER: orbitale
+      POSTGRES_PASSWORD: orbitale
+      POSTGRES_DB: orbitale
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U orbitale"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  # Interface web pour regarder les tables : http://localhost:8081 (serveur : postgres)
+  adminer:
+    image: adminer
+    ports:
+      - "8081:8080"
+    depends_on:
+      - postgres
+
+volumes:
+  pgdata:
