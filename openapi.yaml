@@ -31,12 +31,19 @@ paths:
     get:
       parameters:
         - $ref: "#/components/parameters/EventId"
+        - name: If-None-Match
+          in: header
+          required: false
+          description: ETag connu du client, liste d'ETag ou * pour une lecture conditionnelle.
+          schema: { type: string }
       tags: [Événements]
       operationId: getEvent
       summary: Lire un événement
       responses:
         "200":
           description: L'événement demandé
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Event" }
@@ -53,12 +60,21 @@ paths:
                 status: published
                 createdAt: "2026-11-20T10:00:00.000Z"
                 updatedAt: "2026-11-20T10:00:00.000Z"
+        "304":
+          description: L'événement n'a pas changé ; la réponse est sans corps.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
 
     patch:
       parameters:
         - $ref: "#/components/parameters/EventId"
+        - name: If-Match
+          in: header
+          required: true
+          description: ETag fort connu du client, liste d'ETag ou *.
+          schema: { type: string }
       tags: [Événements]
       operationId: patchEvent
       summary: Modifier un événement
@@ -70,6 +86,8 @@ paths:
       responses:
         "200":
           description: L'événement modifié
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Event" }
@@ -78,8 +96,20 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "412":
+          description: L'ETag ne correspond plus à la version actuelle.
+          headers:
+            ETag: { $ref: "#/components/headers/ETag" }
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         "422": { $ref: "#/components/responses/Validation" }
+        "428":
+          description: L'en-tête If-Match est obligatoire.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
     delete:
       parameters:
         - $ref: "#/components/parameters/EventId"
@@ -134,6 +164,7 @@ paths:
           description: L'événement a été créé
           headers:
             Location: { $ref: "#/components/headers/Location" }
+            ETag: { $ref: "#/components/headers/ETag" }
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Event" }
@@ -166,7 +197,16 @@ paths:
       tags: [Commandes]
       operationId: createOrder
       summary: Créer une commande
-      description: Crée la commande et ses billets. Renvoie 409 si l'événement n'a plus assez de places.
+      description: |
+        Crée la commande et ses billets. Renvoie 409 si l'événement n'a plus assez de places.
+        Une clé d'idempotence permet de rejouer la réponse pour une même commande, par acheteur.
+        La comparaison porte sur les champs validés et normalisés de la requête.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          description: Identifiant de 8 à 64 lettres ASCII, chiffres ou tirets.
+          schema: { type: string, minLength: 8, maxLength: 64, pattern: '^[A-Za-z0-9-]{8,64}$' }
       requestBody:
         required: true
         content:
@@ -181,6 +221,9 @@ paths:
           description: La commande a été créée
           headers:
             Location: { $ref: "#/components/headers/Location" }
+            Idempotent-Replayed:
+              description: Présent avec la valeur true lorsque la réponse est rejouée.
+              schema: { type: string, enum: ["true"] }
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Order" }
@@ -608,6 +651,10 @@ components:
             detail: L'action est incompatible avec l'état actuel de la ressource.
 
   headers:
+    ETag:
+      description: Version de la représentation de l'événement
+      required: true
+      schema: { type: string, example: '"ev-6f1c2b8e-4f3a-4e8b-9a51-2d7c0f9e1a23-v1"' }
     Location:
       description: URI de la ressource créée
       required: true

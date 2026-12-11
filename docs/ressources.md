@@ -39,8 +39,8 @@ erDiagram
 | -------- | ------------------------------ | -------------------------------------------------- | ---------------------------------------- | -------------------------- |
 | `GET`    | `/v1/events`                   | Lister les événements                              | `200`                                    | —                          |
 | `POST`   | `/v1/events`                   | Créer un événement                                 | `201` + `Location: /v1/events/{eventId}` | `400`, `415`, `422`        |
-| `GET`    | `/v1/events/{eventId}`         | Lire un événement                                  | `200`                                    | `400`, `404`               |
-| `PATCH`  | `/v1/events/{eventId}`         | Modifier certains champs d'un événement            | `200`                                    | `400`, `404`, `409`, `415`, `422` |
+| `GET`    | `/v1/events/{eventId}`         | Lire un événement                                  | `200`, `304`                             | `400`, `404`               |
+| `PATCH`  | `/v1/events/{eventId}`         | Modifier certains champs d'un événement            | `200`                                    | `400`, `404`, `409`, `412`, `415`, `422`, `428` |
 | `DELETE` | `/v1/events/{eventId}`         | Supprimer un événement sans billets vendus         | `204`                                    | `400`, `404`, `409`        |
 | `POST`   | `/v1/orders`                   | Créer une commande et ses billets                  | `201` + `Location: /v1/orders/{orderId}` | `400`, `404`, `409`, `415`, `422` |
 | `GET`    | `/v1/orders/{orderId}`         | Lire une commande                                  | `200`                                    | `400`, `404`               |
@@ -56,6 +56,10 @@ erDiagram
 | `DELETE` | `/v1/users/{userId}`           | Supprimer un utilisateur                          | `204`                                    | `400`, `404`, `409`        |
 
 **Règles communes :** noms au pluriel, pas de verbe dans les URI, version `/v1`. Chaque création retourne `201 Created` avec `Location`, chaque suppression réussie retourne `204 No Content`. Une commande ne peut être créée que si suffisamment de places sont disponibles (`409` sinon).
+
+Pour un événement, `If-None-Match` permet d'obtenir `304` si sa version est inchangée. Sa modification exige `If-Match` : `428` si l'en-tête manque et `412` si la version ne correspond plus.
+
+Pour une commande, l'en-tête facultatif `Idempotency-Key` contient 8 à 64 lettres ASCII, chiffres ou tirets. Pour un même acheteur, rejouer la même commande avec cette clé renvoie la réponse initiale et `Idempotent-Replayed: true`, sans réserver de nouvelles places. Réutiliser la clé pour une autre commande renvoie `422`.
 
 Un refus d'accès peut être enregistré avec `201` et `decision: "rejected"` :
 la journalisation a réussi, même si le billet n'autorise pas l'entrée.

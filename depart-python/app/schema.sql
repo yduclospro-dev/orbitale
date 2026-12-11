@@ -39,3 +39,13 @@ CREATE TABLE IF NOT EXISTS tickets (
   status   TEXT NOT NULL DEFAULT 'valid',
   used_at  TEXT
 );
+
+CREATE TABLE IF NOT EXISTS idempotency_keys (
+  idem_key     TEXT NOT NULL,
+  scope        TEXT NOT NULL,
+  request_hash TEXT NOT NULL,
+  status       INTEGER NOT NULL,
+  headers      TEXT NOT NULL,
+  body         TEXT NOT NULL,
+  PRIMARY KEY (idem_key, scope)
+);

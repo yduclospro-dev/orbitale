@@ -1,5 +1,7 @@
 """Couche service des commandes et billets (TP en autonomie)."""
 
+import hashlib
+import json
 import secrets
 import uuid
 
@@ -24,11 +26,30 @@ class OrdersService:
     def __init__(self, db: Database):
         self.db = db
 
-    def create(self, event_id: str, quantity: int, buyer_email: str) -> dict:
+    def create(
+        self, event_id: str, quantity: int, buyer_email: str, idempotency_key: str | None = None,
+    ) -> tuple[int, dict[str, str], dict, bool]:
         if type(quantity) is not int or not 1 <= quantity <= 10:
             raise ValueError("La quantité doit être comprise entre 1 et 10")
 
+        request_body = {"eventId": event_id, "quantity": quantity, "buyerEmail": buyer_email}
+        request_hash = hashlib.sha256(
+            json.dumps(request_body, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+        ).hexdigest()
+
         with self.db.tx() as tx:
+            if idempotency_key is not None:
+                previous = tx.get(
+                    "SELECT request_hash, status, headers, body FROM idempotency_keys WHERE idem_key = ? AND scope = ?",
+                    (idempotency_key, buyer_email),
+                )
+                if previous:
+                    if previous["request_hash"] != request_hash:
+                        message = "Cette clé a déjà été utilisée pour une autre commande"
+                        raise Problem(422, "idempotency-key-reused", "Clé d'idempotence déjà utilisée", message,
+                                      errors=[{"field": "Idempotency-Key", "message": message}])
+                    return previous["status"], json.loads(previous["headers"]), json.loads(previous["body"]), True
+
             event = tx.get("SELECT * FROM events WHERE id = ?", (event_id,))
             if not event or event["status"] != "published":
                 message = "L'événement doit exister et être publié"
@@ -36,8 +57,9 @@ class OrdersService:
                               errors=[{"field": "eventId", "message": message}])
 
             reserved = tx.run(
-                "UPDATE events SET sold = sold + ? WHERE id = ? AND capacity - sold >= ?",
-                (quantity, event_id, quantity),
+                "UPDATE events SET sold = sold + ?, version = version + 1, updated_at = ? "
+                "WHERE id = ? AND capacity - sold >= ?",
+                (quantity, now(), event_id, quantity),
             )
             if not reserved:
                 raise Problem(409, "conflict", "Conflit", "Il ne reste pas assez de places")
@@ -69,10 +91,20 @@ class OrdersService:
                     "code": code, "status": "valid", "usedAt": None,
                 })
 
-            return {
+            order = {
                 "id": order_id, "eventId": event_id, "quantity": quantity, "buyerEmail": buyer_email,
                 "status": "confirmed", "total": total, "tickets": tickets, "createdAt": created_at,
             }
+            status = 201
+            headers = {"Location": f"/v1/orders/{order_id}"}
+            if idempotency_key is not None:
+                tx.run(
+                    "INSERT INTO idempotency_keys (idem_key, scope, request_hash, status, headers, body) "
+                    "VALUES (?, ?, ?, ?, ?, ?)",
+                    (idempotency_key, buyer_email, request_hash, status,
+                     json.dumps(headers, ensure_ascii=False), json.dumps(order, ensure_ascii=False)),
+                )
+            return status, headers, order, False
 
     def get(self, order_id: str) -> dict:
         order = self.db.get("SELECT * FROM orders WHERE id = ?", (order_id,))
@@ -98,7 +130,8 @@ class OrdersService:
                 raise Problem(409, "conflict", "Conflit", "Un billet ne peut plus être annulé")
 
             released = tx.run(
-                "UPDATE events SET sold = sold - ?, updated_at = ? WHERE id = ? AND sold >= ?",
+                "UPDATE events SET sold = sold - ?, version = version + 1, updated_at = ? "
+                "WHERE id = ? AND sold >= ?",
                 (order["quantity"], now(), order["eventId"], order["quantity"]),
             )
             if not released:

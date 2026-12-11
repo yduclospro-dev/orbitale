@@ -62,7 +62,7 @@ class EventsService:
         )
         return self.get(event_id)
 
-    def update(self, event_id: str, patch: dict) -> dict:
+    def update(self, event_id: str, patch: dict, expected_versions: set[str] | None) -> tuple[dict, bool]:
         columns = {
             "title": "title",
             "description": "description",
@@ -83,9 +83,11 @@ class EventsService:
             values.append(iso(value) if field == "startsAt" else value)
 
         assignments.append("updated_at = ?")
-        values.extend((now(), event_id))
+        assignments.append("version = version + 1")
         with self.db.tx():
             event = self.get(event_id)
+            if expected_versions is not None and str(event["version"]) not in expected_versions:
+                return event, False
             if "capacity" in patch and patch["capacity"] < event["sold"]:
                 raise Problem(
                     409,
@@ -93,11 +95,12 @@ class EventsService:
                     "Conflit",
                     "La capacité ne peut pas être inférieure au nombre de billets vendus",
                 )
-            self.db.run(
-                f"UPDATE events SET {', '.join(assignments)} WHERE id = ?",
+            values.extend((now(), event_id, event["version"]))
+            updated = self.db.run(
+                f"UPDATE events SET {', '.join(assignments)} WHERE id = ? AND version = ?",
                 tuple(values),
             )
-            return self.get(event_id)
+            return self.get(event_id), bool(updated)
 
     def remove(self, event_id: str) -> None:
         with self.db.tx():

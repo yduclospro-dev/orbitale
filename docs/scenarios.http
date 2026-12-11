@@ -1,0 +1,153 @@
+# Scénarios rejouables de la séance 4
+# À ouvrir dans VS Code avec l'extension « REST Client » (humao.rest-client) : clique sur « Send Request ».
+# Exécuter les requêtes dans l'ordre. Relancer la création pour obtenir une nouvelle clé.
+# Les réponses nommées (# @name) sont réutilisables dans les requêtes suivantes.
+
+@api = http://localhost:3000
+
+### 1. Créer un événement de 3 places → 201, Location et ETag
+# @name creation
+POST {{api}}/v1/events
+Content-Type: application/json
+
+{
+  "title": "Concert scénario S4",
+  "venue": "La Cigale, Paris",
+  "startsAt": "2030-05-01T20:00:00Z",
+  "capacity": 3,
+  "price": 2000,
+  "status": "published"
+}
+
+### 2. Lire l'événement → 200 et ETag
+# @name lecture
+GET {{api}}/v1/events/{{creation.response.body.id}}
+
+### 3. Relire avec l'ETag courant → 304 sans corps
+GET {{api}}/v1/events/{{creation.response.body.id}}
+If-None-Match: {{lecture.response.headers.ETag}}
+
+### 4. Relire avec un autre ETag → 200 avec l'événement
+GET {{api}}/v1/events/{{creation.response.body.id}}
+If-None-Match: "ancienne-version"
+
+### 5. Modifier sans If-Match → 428
+PATCH {{api}}/v1/events/{{creation.response.body.id}}
+Content-Type: application/json
+
+{ "venue": "Bercy, Paris" }
+
+### 6. Modifier avec l'ETag lu → 200 et nouvel ETag
+PATCH {{api}}/v1/events/{{creation.response.body.id}}
+Content-Type: application/json
+If-Match: {{lecture.response.headers.ETag}}
+
+{ "venue": "Bercy, Paris" }
+
+### 7. Modifier avec l'ancien ETag → 412 et ETag actuel
+PATCH {{api}}/v1/events/{{creation.response.body.id}}
+Content-Type: application/json
+If-Match: {{lecture.response.headers.ETag}}
+
+{ "venue": "Olympia, Paris" }
+
+### 8. Commander avec une clé unique pour cet événement → 201 et Location
+# @name commande
+POST {{api}}/v1/orders
+Content-Type: application/json
+Idempotency-Key: {{creation.response.body.id}}
+
+{ "eventId": "{{creation.response.body.id}}", "quantity": 1, "buyerEmail": "alice@orbitale.test" }
+
+### 9. Rejouer la commande → 201, même corps et Location, Idempotent-Replayed: true
+POST {{api}}/v1/orders
+Content-Type: application/json
+Idempotency-Key: {{creation.response.body.id}}
+
+{ "eventId": "{{creation.response.body.id}}", "quantity": 1, "buyerEmail": "alice@orbitale.test" }
+
+### 10. Vérifier les places restantes → 200, remaining = 2
+GET {{api}}/v1/events/{{creation.response.body.id}}
+
+### 11. Réutiliser la clé avec une quantité différente → 422
+POST {{api}}/v1/orders
+Content-Type: application/json
+Idempotency-Key: {{creation.response.body.id}}
+
+{ "eventId": "{{creation.response.body.id}}", "quantity": 2, "buyerEmail": "alice@orbitale.test" }
+
+### 12. Utiliser une clé trop courte → 400
+POST {{api}}/v1/orders
+Content-Type: application/json
+Idempotency-Key: court
+
+{ "eventId": "{{creation.response.body.id}}", "quantity": 1, "buyerEmail": "alice@orbitale.test" }
+
+### 13. Utiliser une clé de 65 caractères → 400
+POST {{api}}/v1/orders
+Content-Type: application/json
+Idempotency-Key: 12345678901234567890123456789012345678901234567890123456789012345
+
+{ "eventId": "{{creation.response.body.id}}", "quantity": 1, "buyerEmail": "alice@orbitale.test" }
+
+### 14. Utiliser une clé contenant un caractère interdit → 400
+POST {{api}}/v1/orders
+Content-Type: application/json
+Idempotency-Key: cle-invalide!
+
+{ "eventId": "{{creation.response.body.id}}", "quantity": 1, "buyerEmail": "alice@orbitale.test" }
+
+### 15. Utiliser la même clé pour un autre acheteur → 201, nouvelle commande
+# @name autreCommande
+POST {{api}}/v1/orders
+Content-Type: application/json
+Idempotency-Key: {{creation.response.body.id}}
+
+{ "eventId": "{{creation.response.body.id}}", "quantity": 1, "buyerEmail": "bob@orbitale.test" }
+
+### 16. Vérifier les places et lire le nouvel ETag → 200, remaining = 1
+# @name apresCommandes
+GET {{api}}/v1/events/{{creation.response.body.id}}
+
+### 17. Réduire la capacité sous le nombre de billets vendus → 409
+PATCH {{api}}/v1/events/{{creation.response.body.id}}
+Content-Type: application/json
+If-Match: {{apresCommandes.response.headers.ETag}}
+
+{ "capacity": 1 }
+
+### 18. Commander plus de places qu'il n'en reste → 409
+POST {{api}}/v1/orders
+Content-Type: application/json
+
+{ "eventId": "{{creation.response.body.id}}", "quantity": 2, "buyerEmail": "alice@orbitale.test" }
+
+### 19. Supprimer l'événement avec des ventes → 409
+DELETE {{api}}/v1/events/{{creation.response.body.id}}
+
+### 20. Annuler la première commande → 200, commande et billet annulés
+PATCH {{api}}/v1/orders/{{commande.response.body.id}}
+Content-Type: application/json
+
+{ "status": "cancelled" }
+
+### 21. Vérifier les places libérées → 200, remaining = 2
+GET {{api}}/v1/events/{{creation.response.body.id}}
+
+### 22. Annuler à nouveau la même commande → 200, sans effet supplémentaire
+PATCH {{api}}/v1/orders/{{commande.response.body.id}}
+Content-Type: application/json
+
+{ "status": "cancelled" }
+
+### 23. Vérifier les places après répétition → 200, remaining = 2
+GET {{api}}/v1/events/{{creation.response.body.id}}
+
+### 24. Annuler la deuxième commande → 200
+PATCH {{api}}/v1/orders/{{autreCommande.response.body.id}}
+Content-Type: application/json
+
+{ "status": "cancelled" }
+
+### 25. Vérifier les places après les deux annulations → 200, remaining = 3
+GET {{api}}/v1/events/{{creation.response.body.id}}
