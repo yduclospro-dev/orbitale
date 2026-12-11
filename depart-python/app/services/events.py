@@ -25,12 +25,72 @@ def to_event(ev: dict) -> dict:
     }
 
 
+def to_v2(ev: dict) -> dict:
+    event = to_event(ev)
+    title = event.pop("title")
+    amount = event.pop("price")
+    currency = event.pop("currency")
+    return {**event, "name": title, "price": {"amount": amount, "currency": currency}}
+
+
+def from_v2(data: dict) -> dict:
+    event = data.copy()
+    if "name" in event:
+        event["title"] = event.pop("name")
+    if "price" in event:
+        price = event["price"]
+        if price["currency"] != "EUR":
+            raise ValueError("Seule la devise EUR est prise en charge")
+        event["price"] = price["amount"]
+    return event
+
+
 class EventsService:
     def __init__(self, db: Database):
         self.db = db
 
-    def list(self) -> list[dict]:
-        return self.db.all("SELECT * FROM events ORDER BY starts_at, id LIMIT 100")
+    def list(
+        self, limit: int = 100, after: tuple[str, str] | None = None, status: str | None = None,
+        starts_from: datetime | None = None, starts_to: datetime | None = None,
+        q: str | None = None, descending: bool = False,
+    ) -> list[dict]:
+        sql = "SELECT * FROM events "
+        conditions = []
+        params: list[str | int] = []
+        if status is not None:
+            conditions.append("status = ?")
+            params.append(status)
+
+        if starts_from is not None:
+            conditions.append("starts_at > ?" if starts_from.microsecond % 1000 else "starts_at >= ?")
+            params.append(iso(starts_from))
+
+        if starts_to is not None:
+            conditions.append("starts_at <= ?")
+            params.append(iso(starts_to))
+            
+        if q is not None:
+            folded = q.casefold()
+            if "\x00" in folded:
+                conditions.append("instr(unicode_casefold(title), ?) > 0")
+                params.append(folded)
+            else:
+                escaped = folded.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+                conditions.append(
+                    "(unicode_casefold(title) LIKE ? ESCAPE '\\' OR "
+                    "(instr(title, char(0)) > 0 AND instr(unicode_casefold(title), ?) > 0))"
+                )
+                params.extend((f"%{escaped}%", folded))
+        if after is not None:
+            starts_at, event_id = after
+            comparison = "<" if descending else ">"
+            conditions.append(f"(starts_at {comparison} ? OR (starts_at = ? AND id {comparison} ?))")
+            params.extend((starts_at, starts_at, event_id))
+        if conditions:
+            sql += "WHERE " + " AND ".join(conditions) + " "
+        direction = "DESC" if descending else "ASC"
+        sql += f"ORDER BY starts_at {direction}, id {direction} LIMIT ?"
+        return self.db.all(sql, (*params, limit))
 
     def get(self, event_id: str) -> dict:
         ev = self.db.get("SELECT * FROM events WHERE id = ?", (event_id,))

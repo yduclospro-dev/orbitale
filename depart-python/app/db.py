@@ -13,6 +13,7 @@ class Database:
     def __init__(self, path: str):
         self.conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
         self.conn.row_factory = sqlite3.Row
+        self.conn.create_function("unicode_casefold", 1, str.casefold, deterministic=True)
         self.conn.execute("PRAGMA foreign_keys = ON")
         self.conn.executescript(SCHEMA)
         self.lock = threading.RLock()

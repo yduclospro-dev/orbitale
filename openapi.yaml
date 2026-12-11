@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: API Orbitale
-  version: 1.0.0
+  version: 1.1.0
   summary: Billetterie d'événements
   description: |
     API REST de la plateforme Orbitale.
@@ -38,12 +38,24 @@ paths:
           schema: { type: string }
       tags: [Événements]
       operationId: getEvent
+      deprecated: true
       summary: Lire un événement
+      description: |
+        La représentation est choisie par Accept : JSON par défaut ou XML.
+        Les ETag sont distincts pour chaque représentation.
+        En XML, la racine est <event> et une description nulle est indiquée par xsi:nil="true".
+        Les caractères non autorisés en XML rendent cette représentation indisponible.
       responses:
         "200":
           description: L'événement demandé
           headers:
             ETag: { $ref: "#/components/headers/ETag" }
+            Deprecation: { $ref: "#/components/headers/EventV1Deprecation" }
+            Sunset: { $ref: "#/components/headers/EventV1Sunset" }
+            Link: { $ref: "#/components/headers/EventV1Link" }
+            Vary:
+              description: La représentation dépend de l'en-tête Accept.
+              schema: { type: string, example: Accept }
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Event" }
@@ -60,12 +72,32 @@ paths:
                 status: published
                 createdAt: "2026-11-20T10:00:00.000Z"
                 updatedAt: "2026-11-20T10:00:00.000Z"
+            application/xml:
+              schema: { $ref: "#/components/schemas/Event" }
         "304":
           description: L'événement n'a pas changé ; la réponse est sans corps.
           headers:
             ETag: { $ref: "#/components/headers/ETag" }
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "404": { $ref: "#/components/responses/NotFound" }
+            Deprecation: { $ref: "#/components/headers/EventV1Deprecation" }
+            Sunset: { $ref: "#/components/headers/EventV1Sunset" }
+            Link: { $ref: "#/components/headers/EventV1Link" }
+            Vary:
+              description: La représentation dépend de l'en-tête Accept.
+              schema: { type: string, example: Accept }
+        "400": { $ref: "#/components/responses/EventV1BadRequest" }
+        "404": { $ref: "#/components/responses/EventV1NotFound" }
+        "406":
+          description: Aucun format acceptable n'est disponible pour cet événement.
+          headers:
+            Deprecation: { $ref: "#/components/headers/EventV1Deprecation" }
+            Sunset: { $ref: "#/components/headers/EventV1Sunset" }
+            Link: { $ref: "#/components/headers/EventV1Link" }
+            Vary:
+              description: La représentation dépend de l'en-tête Accept.
+              schema: { type: string, example: Accept }
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
 
     patch:
       parameters:
@@ -77,6 +109,7 @@ paths:
           schema: { type: string }
       tags: [Événements]
       operationId: patchEvent
+      deprecated: true
       summary: Modifier un événement
       requestBody:
         required: true
@@ -88,25 +121,35 @@ paths:
           description: L'événement modifié
           headers:
             ETag: { $ref: "#/components/headers/ETag" }
+            Deprecation: { $ref: "#/components/headers/EventV1Deprecation" }
+            Sunset: { $ref: "#/components/headers/EventV1Sunset" }
+            Link: { $ref: "#/components/headers/EventV1Link" }
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Event" }
               examples:
                 default: { $ref: "#/components/examples/Event" }
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "409": { $ref: "#/components/responses/Conflict" }
+        "400": { $ref: "#/components/responses/EventV1BadRequest" }
+        "404": { $ref: "#/components/responses/EventV1NotFound" }
+        "409": { $ref: "#/components/responses/EventV1Conflict" }
         "412":
           description: L'ETag ne correspond plus à la version actuelle.
           headers:
             ETag: { $ref: "#/components/headers/ETag" }
+            Deprecation: { $ref: "#/components/headers/EventV1Deprecation" }
+            Sunset: { $ref: "#/components/headers/EventV1Sunset" }
+            Link: { $ref: "#/components/headers/EventV1Link" }
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
-        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
-        "422": { $ref: "#/components/responses/Validation" }
+        "415": { $ref: "#/components/responses/EventV1UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/EventV1Validation" }
         "428":
           description: L'en-tête If-Match est obligatoire.
+          headers:
+            Deprecation: { $ref: "#/components/headers/EventV1Deprecation" }
+            Sunset: { $ref: "#/components/headers/EventV1Sunset" }
+            Link: { $ref: "#/components/headers/EventV1Link" }
           content:
             application/problem+json:
               schema: { $ref: "#/components/schemas/Problem" }
@@ -115,37 +158,82 @@ paths:
         - $ref: "#/components/parameters/EventId"
       tags: [Événements]
       operationId: deleteEvent
+      deprecated: true
       summary: Supprimer un événement
       description: Seul un événement sans billets vendus peut être supprimé.
       responses:
         "204":
           description: L'événement a été supprimé
-        "400": { $ref: "#/components/responses/BadRequest" }
-        "404": { $ref: "#/components/responses/NotFound" }
-        "409": { $ref: "#/components/responses/Conflict" }
+          headers:
+            Deprecation: { $ref: "#/components/headers/EventV1Deprecation" }
+            Sunset: { $ref: "#/components/headers/EventV1Sunset" }
+            Link: { $ref: "#/components/headers/EventV1Link" }
+        "400": { $ref: "#/components/responses/EventV1BadRequest" }
+        "404": { $ref: "#/components/responses/EventV1NotFound" }
+        "409": { $ref: "#/components/responses/EventV1Conflict" }
 
   /v1/events:
     get:
       tags: [Événements]
       operationId: listEvents
+      deprecated: true
       summary: Lister les événements
+      description: Liste paginée, filtrable et triée par date puis identifiant.
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: cursor
+          in: query
+          schema: { type: string, minLength: 1, maxLength: 200, pattern: '^[A-Za-z0-9_-]+={0,2}$' }
+        - name: status
+          in: query
+          schema: { type: string, enum: [draft, published, cancelled] }
+        - name: from
+          in: query
+          description: Borne incluse en ISO 8601. Sans heure ou fuseau, le début de la journée ou l'heure est interprété en UTC.
+          schema: { type: string }
+        - name: to
+          in: query
+          description: Borne incluse en ISO 8601. Une date seule inclut toute la journée UTC ; une heure sans fuseau est en UTC.
+          schema: { type: string }
+        - name: q
+          in: query
+          description: Recherche dans le titre sans distinction de casse ; les caractères % et _ sont littéraux.
+          schema: { type: string, minLength: 1, maxLength: 60 }
+        - name: sort
+          in: query
+          description: Tri croissant ou décroissant par date, puis identifiant.
+          schema: { type: string, enum: [startsAt, "-startsAt"], default: startsAt }
       responses:
         "200":
           description: La liste des événements
+          headers:
+            Deprecation: { $ref: "#/components/headers/EventV1Deprecation" }
+            Sunset: { $ref: "#/components/headers/EventV1Sunset" }
+            Link: { $ref: "#/components/headers/EventV1Link" }
           content:
             application/json:
               schema:
                 type: object
-                required: [data]
+                required: [data, page]
                 properties:
                   data:
                     type: array
                     items: { $ref: "#/components/schemas/Event" }
+                  page:
+                    type: object
+                    required: [limit, nextCursor]
+                    properties:
+                      limit: { type: integer, minimum: 1, maximum: 100 }
+                      nextCursor: { type: [string, "null"], maxLength: 200 }
               examples:
                 default: { $ref: "#/components/examples/EventList" }
+        "422": { $ref: "#/components/responses/EventV1Validation" }
     post:
       tags: [Événements]
       operationId: createEvent
+      deprecated: true
       summary: Créer un événement
       requestBody:
         required: true
@@ -165,14 +253,204 @@ paths:
           headers:
             Location: { $ref: "#/components/headers/Location" }
             ETag: { $ref: "#/components/headers/ETag" }
+            Deprecation: { $ref: "#/components/headers/EventV1Deprecation" }
+            Sunset: { $ref: "#/components/headers/EventV1Sunset" }
+            Link: { $ref: "#/components/headers/EventV1Link" }
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Event" }
               examples:
                 default: { $ref: "#/components/examples/Event" }
+        "400": { $ref: "#/components/responses/EventV1BadRequest" }
+        "415": { $ref: "#/components/responses/EventV1UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/EventV1Validation" }
+
+  /v2/events:
+    get:
+      tags: [Événements]
+      operationId: listEventsV2
+      summary: Lister les événements en v2
+      description: Liste paginée, filtrable et triée par date puis identifiant.
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: cursor
+          in: query
+          schema: { type: string, minLength: 1, maxLength: 200, pattern: '^[A-Za-z0-9_-]+={0,2}$' }
+        - name: status
+          in: query
+          schema: { type: string, enum: [draft, published, cancelled] }
+        - name: from
+          in: query
+          description: Borne incluse en ISO 8601. Sans heure ou fuseau, le début de la journée ou l'heure est interprété en UTC.
+          schema: { type: string }
+        - name: to
+          in: query
+          description: Borne incluse en ISO 8601. Une date seule inclut toute la journée UTC ; une heure sans fuseau est en UTC.
+          schema: { type: string }
+        - name: q
+          in: query
+          description: Recherche dans le nom sans distinction de casse ; les caractères % et _ sont littéraux.
+          schema: { type: string, minLength: 1, maxLength: 60 }
+        - name: sort
+          in: query
+          description: Tri croissant ou décroissant par date, puis identifiant.
+          schema: { type: string, enum: [startsAt, "-startsAt"], default: startsAt }
+      responses:
+        "200":
+          description: La liste des événements
+          headers:
+            Link:
+              description: Lien rel="next" vers la page suivante, lorsqu'elle existe.
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, page]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/EventV2" }
+                  page:
+                    type: object
+                    required: [limit, nextCursor]
+                    properties:
+                      limit: { type: integer, minimum: 1, maximum: 100 }
+                      nextCursor: { type: [string, "null"], maxLength: 200 }
+        "422": { $ref: "#/components/responses/Validation" }
+    post:
+      tags: [Événements]
+      operationId: createEventV2
+      summary: Créer un événement en v2
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EventCreateV2" }
+            example:
+              name: Nuit électro
+              venue: Le Zénith, Paris
+              startsAt: "2027-03-19T20:00:00.000Z"
+              capacity: 6000
+              price: { amount: 3900, currency: EUR }
+              status: published
+      responses:
+        "201":
+          description: L'événement a été créé
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+            ETag: { $ref: "#/components/headers/ETagV2" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EventV2" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         "422": { $ref: "#/components/responses/Validation" }
+
+  /v2/events/{eventId}:
+    get:
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+        - name: If-None-Match
+          in: header
+          required: false
+          description: ETag connu du client, liste d'ETag ou * pour une lecture conditionnelle.
+          schema: { type: string }
+      tags: [Événements]
+      operationId: getEventV2
+      summary: Lire un événement en v2
+      description: |
+        La représentation est choisie par Accept : JSON par défaut ou XML.
+        Les ETag sont distincts pour chaque version et chaque représentation.
+        En XML, la racine est <event> et une description nulle est indiquée par xsi:nil="true".
+        Les caractères non autorisés en XML rendent cette représentation indisponible.
+      responses:
+        "200":
+          description: L'événement demandé
+          headers:
+            ETag: { $ref: "#/components/headers/ETagV2" }
+            Vary:
+              description: La représentation dépend de l'en-tête Accept.
+              schema: { type: string, example: Accept }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EventV2" }
+            application/xml:
+              schema: { $ref: "#/components/schemas/EventV2" }
+        "304":
+          description: L'événement n'a pas changé ; la réponse est sans corps.
+          headers:
+            ETag: { $ref: "#/components/headers/ETagV2" }
+            Vary:
+              description: La représentation dépend de l'en-tête Accept.
+              schema: { type: string, example: Accept }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "406":
+          description: Aucun format acceptable n'est disponible pour cet événement.
+          headers:
+            Vary:
+              description: La représentation dépend de l'en-tête Accept.
+              schema: { type: string, example: Accept }
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+    patch:
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+        - name: If-Match
+          in: header
+          required: true
+          description: ETag fort de la représentation v2, liste d'ETag ou *.
+          schema: { type: string }
+      tags: [Événements]
+      operationId: patchEventV2
+      summary: Modifier un événement en v2
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/EventPatchV2" }
+      responses:
+        "200":
+          description: L'événement modifié
+          headers:
+            ETag: { $ref: "#/components/headers/ETagV2" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/EventV2" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "412":
+          description: L'ETag ne correspond plus à la version actuelle.
+          headers:
+            ETag: { $ref: "#/components/headers/ETagV2" }
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/Validation" }
+        "428":
+          description: L'en-tête If-Match est obligatoire.
+          content:
+            application/problem+json:
+              schema: { $ref: "#/components/schemas/Problem" }
+    delete:
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      tags: [Événements]
+      operationId: deleteEventV2
+      summary: Supprimer un événement en v2
+      description: Seul un événement sans billets vendus peut être supprimé.
+      responses:
+        "204":
+          description: L'événement a été supprimé
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
 
   /v1/tickets/{ticketId}:
     parameters:
@@ -507,6 +785,9 @@ components:
             status: published
             createdAt: "2026-11-20T10:00:00.000Z"
             updatedAt: "2026-11-20T10:00:00.000Z"
+        page:
+          limit: 20
+          nextCursor: null
     Ticket:
       value:
         id: 3b9d2f4a-7c1e-4a6b-8d52-1e0f9c7a4b35
@@ -596,6 +877,51 @@ components:
             role: buyer
 
   responses:
+    EventV1BadRequest:
+      description: Requête mal formée
+      headers:
+        Deprecation: { $ref: "#/components/headers/EventV1Deprecation" }
+        Sunset: { $ref: "#/components/headers/EventV1Sunset" }
+        Link: { $ref: "#/components/headers/EventV1Link" }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    EventV1NotFound:
+      description: Ressource introuvable
+      headers:
+        Deprecation: { $ref: "#/components/headers/EventV1Deprecation" }
+        Sunset: { $ref: "#/components/headers/EventV1Sunset" }
+        Link: { $ref: "#/components/headers/EventV1Link" }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    EventV1Conflict:
+      description: Action incompatible avec l'état actuel de la ressource
+      headers:
+        Deprecation: { $ref: "#/components/headers/EventV1Deprecation" }
+        Sunset: { $ref: "#/components/headers/EventV1Sunset" }
+        Link: { $ref: "#/components/headers/EventV1Link" }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    EventV1UnsupportedMediaType:
+      description: Type de contenu non supporté
+      headers:
+        Deprecation: { $ref: "#/components/headers/EventV1Deprecation" }
+        Sunset: { $ref: "#/components/headers/EventV1Sunset" }
+        Link: { $ref: "#/components/headers/EventV1Link" }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+    EventV1Validation:
+      description: Les données ne respectent pas les règles de validation
+      headers:
+        Deprecation: { $ref: "#/components/headers/EventV1Deprecation" }
+        Sunset: { $ref: "#/components/headers/EventV1Sunset" }
+        Link: { $ref: "#/components/headers/EventV1Link" }
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/ValidationProblem" }
     NotFound:
       description: Ressource introuvable
       content:
@@ -651,10 +977,26 @@ components:
             detail: L'action est incompatible avec l'état actuel de la ressource.
 
   headers:
+    EventV1Deprecation:
+      description: Date de dépréciation au format RFC 9745.
+      required: true
+      schema: { type: string, example: "@1796947200" }
+    EventV1Sunset:
+      description: Date annoncée de retrait de la v1.
+      required: true
+      schema: { type: string, example: "Wed, 30 Jun 2027 00:00:00 GMT" }
+    EventV1Link:
+      description: Lien rel="successor-version" vers la v2 ; peut aussi contenir un lien rel="next".
+      required: true
+      schema: { type: string, example: '</v2/events>; rel="successor-version"' }
     ETag:
       description: Version de la représentation de l'événement
       required: true
       schema: { type: string, example: '"ev-6f1c2b8e-4f3a-4e8b-9a51-2d7c0f9e1a23-v1"' }
+    ETagV2:
+      description: Version de la représentation v2 de l'événement
+      required: true
+      schema: { type: string, example: '"ev-6f1c2b8e-4f3a-4e8b-9a51-2d7c0f9e1a23-v1-api2"' }
     Location:
       description: URI de la ressource créée
       required: true
@@ -761,6 +1103,56 @@ components:
         startsAt: { type: string, format: date-time }
         capacity: { type: integer, minimum: 1, maximum: 100000 }
         price: { type: integer, minimum: 0, description: Prix en centimes }
+        status: { type: string, enum: [draft, published, cancelled] }
+
+    PriceV2:
+      type: object
+      additionalProperties: false
+      required: [amount, currency]
+      properties:
+        amount: { type: integer, minimum: 0, description: Prix en centimes }
+        currency: { type: string, enum: [EUR] }
+
+    EventV2:
+      type: object
+      required: [id, name, description, venue, startsAt, capacity, remaining, price, status, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid, readOnly: true }
+        name: { type: string, minLength: 3, maxLength: 120 }
+        description: { type: [string, "null"], maxLength: 2000 }
+        venue: { type: string, minLength: 2, maxLength: 120 }
+        startsAt: { type: string, format: date-time }
+        capacity: { type: integer, minimum: 1, maximum: 100000 }
+        remaining: { type: integer, readOnly: true, description: Places encore disponibles }
+        price: { $ref: "#/components/schemas/PriceV2" }
+        status: { type: string, enum: [draft, published, cancelled] }
+        createdAt: { type: string, format: date-time, readOnly: true }
+        updatedAt: { type: string, format: date-time, readOnly: true }
+
+    EventCreateV2:
+      type: object
+      additionalProperties: false
+      required: [name, venue, startsAt, capacity, price]
+      properties:
+        name: { type: string, minLength: 3, maxLength: 120 }
+        description: { type: [string, "null"], maxLength: 2000 }
+        venue: { type: string, minLength: 2, maxLength: 120 }
+        startsAt: { type: string, format: date-time }
+        capacity: { type: integer, minimum: 1, maximum: 100000 }
+        price: { $ref: "#/components/schemas/PriceV2" }
+        status: { type: string, enum: [draft, published], default: draft }
+
+    EventPatchV2:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 3, maxLength: 120 }
+        description: { type: [string, "null"], maxLength: 2000 }
+        venue: { type: string, minLength: 2, maxLength: 120 }
+        startsAt: { type: string, format: date-time }
+        capacity: { type: integer, minimum: 1, maximum: 100000 }
+        price: { $ref: "#/components/schemas/PriceV2" }
         status: { type: string, enum: [draft, published, cancelled] }
 
     Ticket:

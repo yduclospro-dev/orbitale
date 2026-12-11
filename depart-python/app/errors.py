@@ -32,6 +32,11 @@ def problem_response(request: Request, p: Problem) -> JSONResponse:
     return JSONResponse(body, status_code=p.status, headers=p.headers, media_type="application/problem+json")
 
 
+def unexpected_response(request: Request, exc: Exception) -> JSONResponse:
+    log.error("Erreur inattendue sur %s %s", request.method, request.url.path, exc_info=exc)
+    return problem_response(request, Problem(500, "internal", "Erreur interne", "Une erreur inattendue est survenue"))
+
+
 def _field(loc) -> str:
     # loc = ("body", "title") ou ("query", "limit")
     parts = [str(x) for x in loc[1:]] if len(loc) > 1 else [str(x) for x in loc]
@@ -77,5 +82,4 @@ def install_handlers(app: FastAPI) -> None:
     @app.exception_handler(Exception)
     async def _unexpected(request: Request, exc: Exception):
         # On journalise côté serveur, on ne divulgue rien au client (S12)
-        log.exception("Erreur inattendue sur %s %s", request.method, request.url.path)
-        return problem_response(request, Problem(500, "internal", "Erreur interne", "Une erreur inattendue est survenue"))
+        return unexpected_response(request, exc)

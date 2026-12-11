@@ -63,6 +63,46 @@ class EventPatch(Strict):
         return self
 
 
+class PriceV2(Strict):
+    amount: Annotated[int, Field(ge=0, strict=True)]
+    currency: Literal["EUR"]
+
+
+class EventCreateV2(Strict):
+    name: Annotated[str, StringConstraints(min_length=3, max_length=120)]
+    description: Annotated[str, Field(max_length=2000)] | None = None
+    venue: Annotated[str, StringConstraints(min_length=2, max_length=120)]
+    startsAt: IsoDateTime
+    capacity: Annotated[int, Field(ge=1, le=100_000, strict=True)]
+    price: PriceV2
+    status: Literal["draft", "published"] = "draft"
+
+
+class EventPatchV2(Strict):
+    model_config = ConfigDict(json_schema_extra={"minProperties": 1})
+
+    name: Annotated[str, Field(min_length=3, max_length=120)] | SkipJsonSchema[None] = None
+    description: Annotated[str, Field(max_length=2000)] | None = None
+    venue: Annotated[str, Field(min_length=2, max_length=120)] | SkipJsonSchema[None] = None
+    startsAt: IsoDateTime | SkipJsonSchema[None] = None
+    capacity: Annotated[int, Field(ge=1, le=100_000, strict=True)] | SkipJsonSchema[None] = None
+    price: PriceV2 | SkipJsonSchema[None] = None
+    status: Literal["draft", "published", "cancelled"] | SkipJsonSchema[None] = None
+
+    @field_validator("name", "venue", "startsAt", "capacity", "price", "status", mode="before")
+    @classmethod
+    def reject_null(cls, value):
+        if value is None:
+            raise ValueError("Ce champ ne peut pas être null")
+        return value
+
+    @model_validator(mode="after")
+    def require_field(self):
+        if not self.model_fields_set:
+            raise ValueError("Au moins un champ doit être fourni")
+        return self
+
+
 class OrderCreate(Strict):
     eventId: UUID
     quantity: Annotated[int, Field(ge=1, le=10, strict=True)]

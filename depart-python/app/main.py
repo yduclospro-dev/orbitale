@@ -5,7 +5,7 @@ from fastapi import FastAPI, Request
 
 from . import config
 from .db import Database
-from .errors import Problem, install_handlers, problem_response
+from .errors import Problem, install_handlers, problem_response, unexpected_response
 from .routers import events as events_routes
 from .routers import orders as orders_routes
 from .services.events import EventsService
@@ -25,11 +25,27 @@ def create_app(db_path: str = config.DATABASE_PATH) -> FastAPI:
                 return problem_response(request, Problem(415, "unsupported-media-type", "Type de contenu non supporté", "Envoie le corps en application/json"))
         return await call_next(request)
 
+    @app.middleware("http")
+    async def deprecation_v1(request: Request, call_next):
+        path = request.url.path
+        if path != "/v1/events" and not path.startswith("/v1/events/"):
+            return await call_next(request)
+        try:
+            response = await call_next(request)
+        except Exception as exc:
+            response = unexpected_response(request, exc)
+        response.headers["Deprecation"] = "@1796947200"
+        response.headers["Sunset"] = "Wed, 30 Jun 2027 00:00:00 GMT"
+        response.headers.append("Link", '</v2/events>; rel="successor-version"')
+        return response
+
     @app.get("/health", include_in_schema=False)
     def health():
         return {"status": "ok"}
 
-    app.include_router(events_routes.make_router(EventsService(db)))
+    events_service = EventsService(db)
+    app.include_router(events_routes.make_router(events_service, version=1))
+    app.include_router(events_routes.make_router(events_service, version=2))
     app.include_router(orders_routes.make_router(OrdersService(db)))
     return app
 

@@ -1,0 +1,7 @@
+No breaking changes to report, but the specs are different.
+Run 'oasdiff diff' to see structural differences.
+
+Commentaire :
+Aucune rupture de contrat n'est signalée par oasdiff.
+La v2 est ajoutée sans supprimer la v1 ; les nouveaux paramètres sont facultatifs.
+Attention : la limite de liste par défaut passe de 100 à 20, ce qui peut affecter les clients v1.
