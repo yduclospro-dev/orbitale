@@ -5,49 +5,60 @@
 
 ## 1. Ressources métier
 
-| Ressource       | Description                                              | Attributs principaux                                                             | Créée par                            | Lue par                                          |
-| --------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------- | ------------------------------------ | ------------------------------------------------ |
-| **Événement**   | Manifestation qui propose des billets.                   | `id`, `title`, `startsAt`, `venue`, `capacity`, `price`, `status`, `organizerId` | Organisateur                         | Public (si publié), organisateur, administrateur |
-| **Billet**      | Droit d'accès individuel à un événement.                 | `id`, `eventId`, `orderId`, `status`, `qrToken`                                  | Serveur après une commande confirmée | Acheteur, contrôleur autorisé                    |
-| **Commande**    | Achat ou réservation regroupant un ou plusieurs billets. | `id`, `buyerId`, `status`, `totalAmount`, `createdAt`                            | Acheteur authentifié via l'API       | Acheteur, administrateur                         |
-| **Utilisateur** | Compte d'acheteur, d'organisateur ou de contrôleur.      | `id`, `name`, `email`, `role`                                                    | Utilisateur ou administrateur        | Lui-même, administrateur                         |
-| **Scan**        | Tentative de contrôle d'un billet à l'entrée.            | `id`, `ticketId`, `gateId`, `scannedAt`, `decision`                              | Borne authentifiée                   | Contrôleur, organisateur autorisé                |
+| Ressource       | Description                                              | Attributs principaux                                                     | Créée par                            | Lue par                           |
+| --------------- | -------------------------------------------------------- | ------------------------------------------------------------------------ | ------------------------------------ | --------------------------------- |
+| **Événement**   | Manifestation qui propose des billets.                   | `id`, `title`, `startsAt`, `venue`, `capacity`, `price`, `status`        | Organisateur                         | Public, organisateur              |
+| **Billet**      | Droit d'accès individuel à un événement.                 | `id`, `eventId`, `orderId`, `code`, `status`, `usedAt`                   | Serveur après une commande confirmée | Acheteur, contrôleur              |
+| **Commande**    | Achat ou réservation regroupant un ou plusieurs billets. | `id`, `eventId`, `quantity`, `buyerEmail`, `status`, `total`, `createdAt` | Acheteur                             | Acheteur, administrateur          |
+| **Utilisateur** | Compte d'acheteur, d'organisateur ou de contrôleur.      | `id`, `name`, `email`, `role`                                            | Utilisateur ou administrateur        | Lui-même, administrateur          |
+| **Scan**        | Tentative de contrôle d'un billet à l'entrée.            | `id`, `ticketId`, `gateId`, `scannedAt`, `decision`                      | Borne                                | Contrôleur, organisateur          |
+
+Les utilisateurs et les scans sont prévus dans le contrat, mais ne sont pas
+encore implémentés. L'authentification, les autorisations et la gestion des
+identifiants de connexion seront définies ultérieurement.
 
 ## 2. Relations et cardinalités
 
 ```mermaid
 erDiagram
-  UTILISATEUR ||--o{ EVENEMENT : organise
-  UTILISATEUR ||--o{ COMMANDE : passe
+  EVENEMENT ||--o{ COMMANDE : concerne
   EVENEMENT ||--o{ BILLET : concerne
   COMMANDE ||--|{ BILLET : contient
   BILLET ||--o{ SCAN : recoit
 ```
 
-- Un **utilisateur** peut organiser **0 à N événements** ; un événement a **1 organisateur**.
-- Un **utilisateur** peut passer **0 à N commandes** ; une commande appartient à **1 utilisateur**.
+- Un **événement** possède **0 à N commandes** ; chaque commande concerne **1 événement**.
 - Un **événement** possède **0 à N billets** ; chaque billet concerne **1 événement**.
 - Une **commande confirmée** contient **1 à N billets** ; chaque billet appartient à **1 commande**.
-- Un **billet** peut être scanné **0 à N fois** ; chaque scan concerne **1 billet**. Seul le premier contrôle valide peut autoriser l'entrée.
+- Un **billet** peut être scanné **0 à N fois** ; chaque scan concerne **1 billet**.
+- Les liens entre utilisateurs, événements et commandes seront précisés avec l'authentification ; une commande peut actuellement être créée avec `buyerEmail`.
 
 ## 3. Endpoints REST
 
 | Méthode  | URI                            | Rôle                                               | Succès                                   | Erreurs possibles          |
 | -------- | ------------------------------ | -------------------------------------------------- | ---------------------------------------- | -------------------------- |
-| `GET`    | `/v1/events`                   | Lister les événements                              | `200`                                    | `422` (filtre incorrect)   |
-| `POST`   | `/v1/events`                   | Créer un événement                                 | `201` + `Location: /v1/events/{eventId}` | `401`, `403`, `422`        |
-| `GET`    | `/v1/events/{eventId}`         | Lire un événement                                  | `200`                                    | `403`, `404`               |
-| `PATCH`  | `/v1/events/{eventId}`         | Modifier certains champs d'un événement            | `200`                                    | `403`, `404`, `409`, `422` |
-| `DELETE` | `/v1/events/{eventId}`         | Supprimer un événement sans billets vendus         | `204`                                    | `403`, `404`, `409`        |
-| `POST`   | `/v1/orders`                   | Créer une commande et ses billets                  | `201` + `Location: /v1/orders/{orderId}` | `401`, `404`, `409`, `422` |
-| `GET`    | `/v1/orders/{orderId}`         | Lire une commande                                  | `200`                                    | `401`, `403`, `404`        |
-| `PATCH`  | `/v1/orders/{orderId}`         | Annuler avec `{"status":"cancelled"}`              | `200`                                    | `401`, `403`, `404`, `409` |
-| `GET`    | `/v1/orders/{orderId}/tickets` | Lister les billets d'une commande                  | `200`                                    | `403`, `404`               |
-| `GET`    | `/v1/tickets/{ticketId}`       | Lire un billet                                     | `200`                                    | `401`, `403`, `404`        |
-| `POST`   | `/v1/scans`                    | Enregistrer la tentative de validation d'un billet | `201` + `Location: /v1/scans/{scanId}`   | `401`, `403`, `404`, `422` |
-| `GET`    | `/v1/scans/{scanId}`           | Lire le résultat d'un scan                         | `200`                                    | `403`, `404`               |
+| `GET`    | `/v1/events`                   | Lister les événements                              | `200`                                    | —                          |
+| `POST`   | `/v1/events`                   | Créer un événement                                 | `201` + `Location: /v1/events/{eventId}` | `400`, `415`, `422`        |
+| `GET`    | `/v1/events/{eventId}`         | Lire un événement                                  | `200`                                    | `400`, `404`               |
+| `PATCH`  | `/v1/events/{eventId}`         | Modifier certains champs d'un événement            | `200`                                    | `400`, `404`, `409`, `415`, `422` |
+| `DELETE` | `/v1/events/{eventId}`         | Supprimer un événement sans billets vendus         | `204`                                    | `400`, `404`, `409`        |
+| `POST`   | `/v1/orders`                   | Créer une commande et ses billets                  | `201` + `Location: /v1/orders/{orderId}` | `400`, `404`, `409`, `415`, `422` |
+| `GET`    | `/v1/orders/{orderId}`         | Lire une commande                                  | `200`                                    | `400`, `404`               |
+| `PATCH`  | `/v1/orders/{orderId}`         | Annuler avec `{"status":"cancelled"}`              | `200`                                    | `400`, `404`, `409`, `415`, `422` |
+| `GET`    | `/v1/orders/{orderId}/tickets` | Lister les billets d'une commande                  | `200`                                    | `400`, `404`               |
+| `GET`    | `/v1/tickets/{ticketId}`       | Lire un billet                                     | `200`                                    | `400`, `404`               |
+| `POST`   | `/v1/scans`                    | Enregistrer une tentative de validation           | `201` + `Location: /v1/scans/{scanId}`   | `400`, `404`, `415`, `422` |
+| `GET`    | `/v1/scans/{scanId}`           | Lire le résultat d'un scan                         | `200`                                    | `400`, `404`               |
+| `GET`    | `/v1/users`                    | Lister les utilisateurs                           | `200`                                    | —                          |
+| `POST`   | `/v1/users`                    | Créer un utilisateur                              | `201` + `Location: /v1/users/{userId}`   | `400`, `409`, `415`, `422` |
+| `GET`    | `/v1/users/{userId}`           | Lire un utilisateur                               | `200`                                    | `400`, `404`               |
+| `PATCH`  | `/v1/users/{userId}`           | Modifier un utilisateur                           | `200`                                    | `400`, `404`, `409`, `415`, `422` |
+| `DELETE` | `/v1/users/{userId}`           | Supprimer un utilisateur                          | `204`                                    | `400`, `404`, `409`        |
 
-**Règles communes :** noms au pluriel, pas de verbe dans les URI, version `/v1`. Chaque création retourne `201 Created` avec `Location`, chaque suppression réussie retourne `204 No Content`. Une commande ne peut être créée que si suffisamment de places sont disponibles (`409` sinon). Un refus d'accès peut être représenté par un scan créé (`201`, `decision: "rejected"`) : l'opération de journalisation réussit, même si le billet n'autorise pas l'entrée.
+**Règles communes :** noms au pluriel, pas de verbe dans les URI, version `/v1`. Chaque création retourne `201 Created` avec `Location`, chaque suppression réussie retourne `204 No Content`. Une commande ne peut être créée que si suffisamment de places sont disponibles (`409` sinon).
+
+Un refus d'accès peut être enregistré avec `201` et `decision: "rejected"` :
+la journalisation a réussi, même si le billet n'autorise pas l'entrée.
 
 ## 4. Choix de conception
 
@@ -57,8 +68,10 @@ On utilise `PATCH /v1/events/{eventId}` pour modifier seulement les propriétés
 **Comment annuler une commande sans verbe dans l'URI ?**  
 On envoie `PATCH /v1/orders/{orderId}` avec `{"status":"cancelled"}`. Le serveur vérifie que l'annulation est autorisée (par exemple qu'aucun billet n'a été utilisé) et renvoie `409 Conflict` si la commande ne peut plus changer d'état.
 
-**Quelle ressource exposer aux bornes ?**  
-La ressource **scan**, via `POST /v1/scans`, représente une tentative de validation. Elle permet de conserver le billet concerné, la borne, l'heure et la décision, sans créer d'endpoint avec un verbe tel que `/validateTicket`.
+**Quelle ressource exposer aux bornes ?**
+
+La ressource **scan**, via `POST /v1/scans`, représente une tentative de validation.
+Elle conserve le billet, la borne, l'heure et la décision.
 
 ## 5. Questions ouvertes pour Camille
 

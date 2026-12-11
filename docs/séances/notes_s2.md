@@ -10,10 +10,12 @@
 
 **3. Erreurs partagées.** `BadRequest` (400), `Validation` (422) et `Conflict` (409) sont définies une seule fois dans `components/responses` et référencées par `$ref`. Elles sont toutes en `application/problem+json` (RFC 9457). `ValidationProblem` étend `Problem` avec `allOf` et ajoute un tableau `errors` d'objets `{ field, message }`.
 
+Le contrat décrit aussi `UnsupportedMediaType` (415) pour les requêtes avec corps JSON.
+
 | Opération              | Erreurs décrites                                   |
 | ---------------------- | -------------------------------------------------- |
-| Création (`POST`)      | `400`, `422` (et `404` / `409` pour les commandes) |
-| Modification (`PATCH`) | `400`, `404`, `409`, `422`                         |
+| Création (`POST`)      | `400`, `415`, `422` (et `404` / `409` selon la ressource) |
+| Modification (`PATCH`) | `400`, `404`, `409`, `415`, `422`                  |
 | Suppression (`DELETE`) | `400`, `404`, `409`                                |
 
 **4. Billets.** Le code d'un billet suit `^ORB-[A-F0-9]{12}$`. `usedAt` vaut `null` tant que le billet n'est pas utilisé : en OpenAPI 3.1, on écrit `type: [string, "null"]` (et non `nullable: true`, qui est du 3.0).
@@ -24,11 +26,11 @@
 docker run --rm -p 8080:8080 -e SWAGGER_JSON=/spec/openapi.yaml -v "${PWD}:/spec" swaggerapi/swagger-ui
 ```
 
-Les opérations sont regroupées par tag (Événements, Billets, Commandes, Scans) et chaque schéma d'erreur est consultable.
+Les opérations sont regroupées par tag (Événements, Billets, Commandes, Utilisateurs, Scans) et chaque schéma d'erreur est consultable.
 
 ## Partie 2 — TP autonome
 
-**1. Commandes.** `OrderCreate` (`eventId`, `quantity` de 1 à 10, `buyerEmail`), `Order` (avec `tickets` et `totalAmount` en centimes) et les opérations `POST /v1/orders`, `GET /v1/orders/{orderId}`, `PATCH /v1/orders/{orderId}` et `GET /v1/orders/{orderId}/tickets`.
+**1. Commandes.** `OrderCreate` (`eventId`, `quantity` de 1 à 10, `buyerEmail`), `Order` (avec `tickets` et `total` en centimes) et les opérations `POST /v1/orders`, `GET /v1/orders/{orderId}`, `PATCH /v1/orders/{orderId}` et `GET /v1/orders/{orderId}/tickets`.
 
 **Quelle erreur si l'événement est complet ?** Un **`409 Conflict`** : la requête est valide, mais incompatible avec l'état actuel de l'événement (plus assez de places). Ce n'est ni un `400` (la requête est bien formée) ni un `422` (les données respectent les règles de validation).
 
@@ -47,7 +49,7 @@ Capture : `docs/mock.png`.
 
 ## Opérations du tableau S1
 
-Les 12 opérations de `docs/ressources.md` sont décrites : événements (5), commandes (4), billets (1), scans (2). Les `401` et `403` ne sont pas décrits (authentification exclue par l'énoncé). Le `422` « filtre incorrect » de `GET /v1/events` n'existe pas : le contrat ne définit aucun filtre.
+Les 17 opérations de `docs/ressources.md` sont décrites : événements (5), commandes (4), billets (1), scans (2) et utilisateurs (5). Les scans et les utilisateurs sont prévus dans le contrat mais ne sont pas encore implémentés. Les `401` et `403` ne sont pas décrits : l'authentification et les autorisations seront définies ultérieurement. Le contrat ne définit aucun filtre pour `GET /v1/events`.
 
 ## Bonus
 

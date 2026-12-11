@@ -6,6 +6,8 @@ info:
   description: |
     API REST de la plateforme Orbitale.
     Les erreurs suivent la RFC 9457 (application/problem+json).
+    Les opérations utilisateurs et scans sont prévues mais pas encore implémentées.
+    L'authentification et les autorisations seront définies ultérieurement.
   contact:
     name: Équipe API Orbitale
     email: api@orbitale.test
@@ -19,8 +21,10 @@ tags:
     description: Billets des commandes
   - name: Commandes
     description: Achats de billets
+  - name: Utilisateurs
+    description: Comptes utilisateurs prévus pour une séance ultérieure
   - name: Scans
-    description: Contrôle des billets à l'entrée
+    description: Contrôle des billets prévu pour une séance ultérieure
 
 paths:
   /v1/events/{eventId}:
@@ -74,6 +78,7 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         "422": { $ref: "#/components/responses/Validation" }
     delete:
       parameters:
@@ -135,6 +140,7 @@ paths:
               examples:
                 default: { $ref: "#/components/examples/Event" }
         "400": { $ref: "#/components/responses/BadRequest" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         "422": { $ref: "#/components/responses/Validation" }
 
   /v1/tickets/{ticketId}:
@@ -183,6 +189,7 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         "422": { $ref: "#/components/responses/Validation" }
 
   /v1/orders/{orderId}:
@@ -228,6 +235,7 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         "422": { $ref: "#/components/responses/Validation" }
 
   /v1/orders/{orderId}/tickets:
@@ -280,6 +288,7 @@ paths:
                 default: { $ref: "#/components/examples/Scan" }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
         "422": { $ref: "#/components/responses/Validation" }
 
   /v1/scans/{scanId}:
@@ -300,10 +309,112 @@ paths:
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
 
+  /v1/users:
+    get:
+      tags: [Utilisateurs]
+      operationId: listUsers
+      summary: Lister les utilisateurs
+      responses:
+        "200":
+          description: La liste des utilisateurs
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/User" }
+              examples:
+                default: { $ref: "#/components/examples/UserList" }
+    post:
+      tags: [Utilisateurs]
+      operationId: createUser
+      summary: Créer un utilisateur
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UserCreate" }
+            example:
+              name: Camille
+              email: camille@orbitale.test
+              role: buyer
+      responses:
+        "201":
+          description: L'utilisateur a été créé
+          headers:
+            Location: { $ref: "#/components/headers/Location" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+              examples:
+                default: { $ref: "#/components/examples/User" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/Validation" }
+
+  /v1/users/{userId}:
+    parameters:
+      - $ref: "#/components/parameters/UserId"
+    get:
+      tags: [Utilisateurs]
+      operationId: getUser
+      summary: Lire un utilisateur
+      responses:
+        "200":
+          description: L'utilisateur demandé
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+              examples:
+                default: { $ref: "#/components/examples/User" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [Utilisateurs]
+      operationId: patchUser
+      summary: Modifier un utilisateur
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/UserPatch" }
+      responses:
+        "200":
+          description: L'utilisateur modifié
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/User" }
+              examples:
+                default: { $ref: "#/components/examples/User" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "415": { $ref: "#/components/responses/UnsupportedMediaType" }
+        "422": { $ref: "#/components/responses/Validation" }
+    delete:
+      tags: [Utilisateurs]
+      operationId: deleteUser
+      summary: Supprimer un utilisateur
+      responses:
+        "204":
+          description: L'utilisateur a été supprimé
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+
 components:
   parameters:
     ScanId:
       name: scanId
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+    UserId:
+      name: userId
       in: path
       required: true
       schema: { type: string, format: uuid }
@@ -383,7 +494,7 @@ components:
         quantity: 2
         buyerEmail: camille@orbitale.test
         status: confirmed
-        totalAmount: 7800
+        total: 7800
         tickets:
           - id: 3b9d2f4a-7c1e-4a6b-8d52-1e0f9c7a4b35
             orderId: 8a4e6d10-52b7-4c39-9f1a-6d2b7e3c5a18
@@ -405,7 +516,7 @@ components:
         quantity: 2
         buyerEmail: camille@orbitale.test
         status: cancelled
-        totalAmount: 7800
+        total: 7800
         tickets:
           - id: 3b9d2f4a-7c1e-4a6b-8d52-1e0f9c7a4b35
             orderId: 8a4e6d10-52b7-4c39-9f1a-6d2b7e3c5a18
@@ -427,6 +538,19 @@ components:
         gateId: gate-nord-1
         scannedAt: "2027-03-19T19:42:10.000Z"
         decision: accepted
+    User:
+      value:
+        id: 76d13b25-2c12-4a99-9747-7e032364f150
+        name: Camille
+        email: camille@orbitale.test
+        role: buyer
+    UserList:
+      value:
+        data:
+          - id: 76d13b25-2c12-4a99-9747-7e032364f150
+            name: Camille
+            email: camille@orbitale.test
+            role: buyer
 
   responses:
     NotFound:
@@ -449,6 +573,16 @@ components:
             title: Requête mal formée
             status: 400
             detail: La requête ne peut pas être interprétée.
+    UnsupportedMediaType:
+      description: Type de contenu non supporté
+      content:
+        application/problem+json:
+          schema: { $ref: "#/components/schemas/Problem" }
+          example:
+            type: "https://api.orbitale.test/problems/unsupported-media-type"
+            title: Type de contenu non supporté
+            status: 415
+            detail: Envoie le corps en application/json.
     Validation:
       description: Les données ne respectent pas les règles de validation
       content:
@@ -476,6 +610,7 @@ components:
   headers:
     Location:
       description: URI de la ressource créée
+      required: true
       schema: { type: string }
 
   schemas:
@@ -520,6 +655,7 @@ components:
         [
           id,
           title,
+          description,
           venue,
           startsAt,
           capacity,
@@ -603,23 +739,14 @@ components:
     Order:
       type: object
       required:
-        [
-          id,
-          eventId,
-          quantity,
-          buyerEmail,
-          status,
-          totalAmount,
-          tickets,
-          createdAt,
-        ]
+        [id, eventId, quantity, buyerEmail, status, total, tickets, createdAt]
       properties:
         id: { type: string, format: uuid, readOnly: true }
         eventId: { type: string, format: uuid, readOnly: true }
         quantity: { type: integer, minimum: 1, maximum: 10, readOnly: true }
         buyerEmail: { type: string, format: email, readOnly: true }
         status: { type: string, enum: [confirmed, cancelled], readOnly: true }
-        totalAmount:
+        total:
           type: integer
           minimum: 0
           readOnly: true
@@ -654,3 +781,30 @@ components:
         gateId: { type: string, readOnly: true }
         scannedAt: { type: string, format: date-time, readOnly: true }
         decision: { type: string, enum: [accepted, rejected], readOnly: true }
+
+    User:
+      type: object
+      required: [id, name, email, role]
+      properties:
+        id: { type: string, format: uuid, readOnly: true }
+        name: { type: string, minLength: 1 }
+        email: { type: string, format: email }
+        role: { type: string, minLength: 1 }
+
+    UserCreate:
+      type: object
+      additionalProperties: false
+      required: [name, email, role]
+      properties:
+        name: { type: string, minLength: 1 }
+        email: { type: string, format: email }
+        role: { type: string, minLength: 1 }
+
+    UserPatch:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 1 }
+        email: { type: string, format: email }
+        role: { type: string, minLength: 1 }
