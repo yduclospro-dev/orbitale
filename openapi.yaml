@@ -216,7 +216,7 @@ paths:
       tags: [Commandes]
       operationId: patchOrder
       summary: Annuler une commande
-      description: Annule la commande avec `{"status":"cancelled"}`. Renvoie 409 si elle ne peut plus changer d'état (par exemple si un billet a été utilisé).
+      description: Annule la commande avec `{"status":"cancelled"}`, annule ses billets et libère les places. Une commande déjà annulée est renvoyée sans changement. Renvoie 409 si un billet ne peut plus être annulé (par exemple s'il a été utilisé).
       requestBody:
         required: true
         content:
