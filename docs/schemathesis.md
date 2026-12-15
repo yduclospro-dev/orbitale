@@ -90,12 +90,12 @@ décodé. Le schéma ne peut pas garantir qu'un curseur généré plus long cont
 une position valide ; l'API renvoie 422 si ce n'est pas le cas. Le curseur
 n'est pas signé : une position valide peut aussi être fabriquée par un client.
 
-Pour `If-Match`, le contrat exige une chaîne non vide et documente le 412
-renvoyé pour une valeur vide ou sans correspondance. Même une valeur non vide
-peut ne pas correspondre à la version actuelle : le schéma seul ne peut pas
-garantir la satisfaction de cette précondition. Les refus correspondants sont
-donc à analyser selon l'état de la ressource, sans désactiver globalement les
-contrôles Schemathesis.
+Pour `If-Match`, le contrat exige la présence de l'en-tête mais autorise sa
+valeur vide : l'API renvoie alors 412, comme pour une valeur sans correspondance.
+Même une valeur non vide peut ne pas correspondre à la version actuelle ; le
+schéma seul ne peut pas garantir la satisfaction de cette précondition. Les
+refus correspondants sont donc à analyser selon l'état de la ressource, sans
+désactiver globalement les contrôles Schemathesis.
 
 Un nouveau lancement sur SQLite isolé, avec 50 exemples et les 22 opérations,
 a généré **1 312 cas et 10 échecs**, sans erreur 500 signalée :
@@ -141,6 +141,7 @@ routes peuvent être exclues de façon ciblée :
 
 ```powershell
 st run openapi.yaml --url http://localhost:3000 --max-examples 50 `
+  --phases examples,coverage,fuzzing `
   --exclude-path-regex '^/v1/(users|scans)(/|$)'
 ```
 
@@ -157,8 +158,11 @@ PostgreSQL. Le test génératif reste sur SQLite tant que ce cas n'est pas ajout
 au contrat comme entrée refusée, et ne prétend donc pas fuzz-er cette différence
 entre les deux bases.
 
-La commande Schemathesis exclut aussi deux contrôles génériques, avec les
-justifications suivantes :
+La CI lance les phases obligatoires `examples`, `coverage` et `fuzzing`.
+Elle omet `stateful`, qui est un bonus du TP : les scénarios générés peuvent
+supprimer en v2 une ressource créée en v1 puis tenter à nouveau sa suppression
+en v1, ce qui déclenche à tort ST302. La commande exclut aussi deux contrôles
+génériques, avec les justifications suivantes :
 
 - `positive_data_acceptance` suppose qu'une requête valide au seul regard du
   schéma réussit. Il ne tient pas compte des préconditions `If-Match`, de la

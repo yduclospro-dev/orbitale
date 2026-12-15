@@ -108,7 +108,7 @@ paths:
           description: >-
             ETag fort connu du client, liste d'ETag ou *. Une valeur vide ou
             sans correspondance avec la version actuelle entraîne une réponse 412.
-          schema: { type: string, minLength: 1 }
+          schema: { type: string }
       tags: [Événements]
       operationId: patchEvent
       deprecated: true
@@ -416,7 +416,7 @@ paths:
           description: >-
             ETag fort de la représentation v2, liste d'ETag ou *. Une valeur vide
             ou sans correspondance avec la version actuelle entraîne une réponse 412.
-          schema: { type: string, minLength: 1 }
+          schema: { type: string }
       tags: [Événements]
       operationId: patchEventV2
       summary: Modifier un événement en v2

@@ -75,6 +75,7 @@ jobs:
         run: |
           st run openapi.yaml --url http://127.0.0.1:3001 \
             --max-examples 50 \
+            --phases examples,coverage,fuzzing \
             --exclude-path-regex '^/v1/(users|scans)(/|$)' \
             --exclude-checks positive_data_acceptance,missing_required_header
 
