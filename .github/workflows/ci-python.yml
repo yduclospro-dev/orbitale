@@ -1,0 +1,74 @@
+# CI Orbitale (Python / FastAPI)
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  contrat:
+    name: Contrat OpenAPI
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Lint Spectral
+        run: npx --yes @stoplight/spectral-cli@6 lint openapi.yaml --fail-severity=error
+
+  tests:
+    name: Tests et recette
+    runs-on: ubuntu-latest
+    needs: contrat
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: orbitale
+          POSTGRES_PASSWORD: orbitale
+          POSTGRES_DB: orbitale
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U orbitale"
+          --health-interval 5s --health-timeout 3s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://orbitale:orbitale@localhost:5432/orbitale
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: depart-python/requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Installer les dépendances Python
+        run: python -m pip install -r depart-python/requirements.txt schemathesis
+
+      - name: Tests d'intégration
+        working-directory: depart-python
+        run: pytest -q
+
+      - name: Démarrer l'API
+        working-directory: depart-python
+        run: |
+          nohup python -m uvicorn app.main:app --host 127.0.0.1 --port 3000 > ../api.log 2>&1 < /dev/null &
+          npx --yes wait-on http://127.0.0.1:3000/health --timeout 30000
+
+      - name: Recette Newman
+        run: npx --yes newman run postman/orbitale.postman_collection.json --env-var baseUrl=http://127.0.0.1:3000
+
+      # À partir de S7 : récupérer un jeton et l'ajouter avec -H "Authorization: Bearer ..."
+      - name: Tests de contrat Schemathesis
+        run: |
+          st run openapi.yaml --url http://127.0.0.1:3000 \
+            --max-examples 50 \
+            --exclude-path-regex '^/v1/(users|scans)(/|$)' \
+            --exclude-checks positive_data_acceptance,missing_required_header
+
+      - name: Journal de l'API en cas d'échec
+        if: failure()
+        run: cat api.log
