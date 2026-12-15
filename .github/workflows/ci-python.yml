@@ -56,7 +56,7 @@ jobs:
         working-directory: depart-python
         run: |
           nohup python -m uvicorn app.main:app --host 127.0.0.1 --port 3000 > ../api.log 2>&1 < /dev/null &
-          npx --yes wait-on http://127.0.0.1:3000/health --timeout 30000
+          npx --yes wait-on http-get://127.0.0.1:3000/health --timeout 30000
 
       - name: Recette Newman
         run: npx --yes newman run postman/orbitale.postman_collection.json --env-var baseUrl=http://127.0.0.1:3000
