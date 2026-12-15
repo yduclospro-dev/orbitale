@@ -50,7 +50,7 @@ jobs:
 
       - name: Tests d'intégration
         working-directory: depart-python
-        run: pytest -q
+        run: python -m pytest -q
 
       - name: Démarrer l'API
         working-directory: depart-python
@@ -71,4 +71,9 @@ jobs:
 
       - name: Journal de l'API en cas d'échec
         if: failure()
-        run: cat api.log
+        run: |
+          if [ -f api.log ]; then
+            cat api.log
+          else
+            echo "api.log n'existe pas : l'échec est survenu avant le démarrage de l'API."
+          fi
