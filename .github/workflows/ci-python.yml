@@ -61,10 +61,19 @@ jobs:
       - name: Recette Newman
         run: npx --yes newman run postman/orbitale.postman_collection.json --env-var baseUrl=http://127.0.0.1:3000
 
+      - name: Démarrer l'API SQLite pour Schemathesis
+        working-directory: depart-python
+        env:
+          DATABASE_URL: ""
+          DATABASE_PATH: ":memory:"
+        run: |
+          nohup python -m uvicorn app.main:app --host 127.0.0.1 --port 3001 > ../schemathesis-api.log 2>&1 < /dev/null &
+          npx --yes wait-on http-get://127.0.0.1:3001/health --timeout 30000
+
       # À partir de S7 : récupérer un jeton et l'ajouter avec -H "Authorization: Bearer ..."
       - name: Tests de contrat Schemathesis
         run: |
-          st run openapi.yaml --url http://127.0.0.1:3000 \
+          st run openapi.yaml --url http://127.0.0.1:3001 \
             --max-examples 50 \
             --exclude-path-regex '^/v1/(users|scans)(/|$)' \
             --exclude-checks positive_data_acceptance,missing_required_header
@@ -72,8 +81,9 @@ jobs:
       - name: Journal de l'API en cas d'échec
         if: failure()
         run: |
-          if [ -f api.log ]; then
-            cat api.log
-          else
-            echo "api.log n'existe pas : l'échec est survenu avant le démarrage de l'API."
-          fi
+          for log in api.log schemathesis-api.log; do
+            if [ -f "$log" ]; then
+              echo "===== $log ====="
+              cat "$log"
+            fi
+          done

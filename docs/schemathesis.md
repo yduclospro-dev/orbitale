@@ -146,3 +146,31 @@ st run openapi.yaml --url http://localhost:3000 --max-examples 50 `
 
 Le filtre sélectionne 15 opérations sur 22 ; il ne prouve donc pas la
 conformité du contrat complet.
+
+## Paramètres de la CI
+
+Le workflow `.github/workflows/ci-python.yml` exécute Schemathesis sur ces
+15 opérations contre une instance SQLite en mémoire. La recette Newman vérifie
+séparément l'instance PostgreSQL. Le générateur peut envoyer U+0000 dans les
+chaînes ; SQLite le prend en charge, contrairement aux champs texte
+PostgreSQL. Le test génératif reste sur SQLite tant que ce cas n'est pas ajouté
+au contrat comme entrée refusée, et ne prétend donc pas fuzz-er cette différence
+entre les deux bases.
+
+La commande Schemathesis exclut aussi deux contrôles génériques, avec les
+justifications suivantes :
+
+- `positive_data_acceptance` suppose qu'une requête valide au seul regard du
+  schéma réussit. Il ne tient pas compte des préconditions `If-Match`, de la
+  validité sémantique d'un curseur ni de l'existence et de la publication de
+  l'événement commandé. L'API refuse correctement ces cas ; ils sont couverts
+  par les tests d'intégration et décrits dans le tableau ci-dessus.
+- `missing_required_header` considère comme défaut le refus d'une requête à
+  laquelle manque un en-tête obligatoire. Pour `If-Match`, l'API renvoie
+  explicitement 428 conformément au contrat ; ce faux positif connu est
+  également décrit dans le support de la séance.
+
+Ces exclusions s'appliquent aux contrôles nommés sur toutes les opérations
+testées. Les contrôles restants, notamment l'absence de réponse 5xx, restent
+actifs. Les routes users/scans sont exclues séparément par chemin jusqu'à leur
+implémentation.
