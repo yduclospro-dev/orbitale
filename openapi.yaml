@@ -105,8 +105,10 @@ paths:
         - name: If-Match
           in: header
           required: true
-          description: ETag fort connu du client, liste d'ETag ou *.
-          schema: { type: string }
+          description: >-
+            ETag fort connu du client, liste d'ETag ou *. Une valeur vide ou
+            sans correspondance avec la version actuelle entraîne une réponse 412.
+          schema: { type: string, minLength: 1 }
       tags: [Événements]
       operationId: patchEvent
       deprecated: true
@@ -185,18 +187,22 @@ paths:
           schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
         - name: cursor
           in: query
-          schema: { type: string, minLength: 1, maxLength: 200, pattern: '^[A-Za-z0-9_-]+={0,2}$' }
+          description: >-
+            Curseur opaque de pagination : réutiliser page.nextCursor ou le lien
+            next de la réponse précédente. Une valeur qui ne représente pas une
+            position décodable entraîne une réponse 422, même si son format est valide.
+          schema: { type: string, minLength: 2, maxLength: 200, pattern: '^[A-Za-z0-9_-]+={0,2}$' }
         - name: status
           in: query
           schema: { type: string, enum: [draft, published, cancelled] }
         - name: from
           in: query
           description: Borne incluse en ISO 8601. Sans heure ou fuseau, le début de la journée ou l'heure est interprété en UTC.
-          schema: { type: string }
+          schema: { $ref: "#/components/schemas/EventDateFilter" }
         - name: to
           in: query
           description: Borne incluse en ISO 8601. Une date seule inclut toute la journée UTC ; une heure sans fuseau est en UTC.
-          schema: { type: string }
+          schema: { $ref: "#/components/schemas/EventDateFilter" }
         - name: q
           in: query
           description: Recherche dans le titre sans distinction de casse ; les caractères % et _ sont littéraux.
@@ -277,18 +283,22 @@ paths:
           schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
         - name: cursor
           in: query
-          schema: { type: string, minLength: 1, maxLength: 200, pattern: '^[A-Za-z0-9_-]+={0,2}$' }
+          description: >-
+            Curseur opaque de pagination : réutiliser page.nextCursor ou le lien
+            next de la réponse précédente. Une valeur qui ne représente pas une
+            position décodable entraîne une réponse 422, même si son format est valide.
+          schema: { type: string, minLength: 2, maxLength: 200, pattern: '^[A-Za-z0-9_-]+={0,2}$' }
         - name: status
           in: query
           schema: { type: string, enum: [draft, published, cancelled] }
         - name: from
           in: query
           description: Borne incluse en ISO 8601. Sans heure ou fuseau, le début de la journée ou l'heure est interprété en UTC.
-          schema: { type: string }
+          schema: { $ref: "#/components/schemas/EventDateFilter" }
         - name: to
           in: query
           description: Borne incluse en ISO 8601. Une date seule inclut toute la journée UTC ; une heure sans fuseau est en UTC.
-          schema: { type: string }
+          schema: { $ref: "#/components/schemas/EventDateFilter" }
         - name: q
           in: query
           description: Recherche dans le nom sans distinction de casse ; les caractères % et _ sont littéraux.
@@ -403,8 +413,10 @@ paths:
         - name: If-Match
           in: header
           required: true
-          description: ETag fort de la représentation v2, liste d'ETag ou *.
-          schema: { type: string }
+          description: >-
+            ETag fort de la représentation v2, liste d'ETag ou *. Une valeur vide
+            ou sans correspondance avec la version actuelle entraîne une réponse 412.
+          schema: { type: string, minLength: 1 }
       tags: [Événements]
       operationId: patchEventV2
       summary: Modifier un événement en v2
@@ -476,7 +488,8 @@ paths:
       operationId: createOrder
       summary: Créer une commande
       description: |
-        Crée la commande et ses billets. Renvoie 409 si l'événement n'a plus assez de places.
+        Crée la commande et ses billets. Renvoie 409 si l'événement n'a plus assez de places
+        ou si le total dépasse 2147483647 centimes pour un événement enregistré auparavant.
         Une clé d'idempotence permet de rejouer la réponse pour une même commande, par acheteur.
         La comparaison porte sur les champs validés et normalisés de la requête.
       parameters:
@@ -1023,6 +1036,24 @@ components:
             example: /v1/events/6f1c2b8e-4f3a-4e8b-9a51-2d7c0f9e1a23,
           }
 
+    EventDateFilter:
+      description: |
+        Formes usuelles de date ou date-heure ISO 8601. Les dates-heures sans fuseau sont
+        interprétées en UTC. L'API peut accepter d'autres variantes ISO 8601.
+        La validité du calendrier et la plage de dates normalisées en UTC sont vérifiées par l'API.
+      anyOf:
+        - type: string
+          format: date
+          pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+          example: "2030-03-19"
+        - type: string
+          format: date-time
+          pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$'
+          example: "2030-03-19T20:00:00Z"
+        - type: string
+          pattern: '^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9](:[0-5][0-9](\.[0-9]{1,6})?)?$'
+          example: "2030-03-19T20:00:00"
+
     ValidationProblem:
       allOf:
         - $ref: "#/components/schemas/Problem"
@@ -1089,7 +1120,7 @@ components:
         venue: { type: string, minLength: 2, maxLength: 120 }
         startsAt: { type: string, format: date-time }
         capacity: { type: integer, minimum: 1, maximum: 100000 }
-        price: { type: integer, minimum: 0, description: Prix en centimes }
+        price: { type: integer, minimum: 0, maximum: 214748364, description: Prix en centimes }
         status: { type: string, enum: [draft, published], default: draft }
 
     EventPatch:
@@ -1102,7 +1133,7 @@ components:
         venue: { type: string, minLength: 2, maxLength: 120 }
         startsAt: { type: string, format: date-time }
         capacity: { type: integer, minimum: 1, maximum: 100000 }
-        price: { type: integer, minimum: 0, description: Prix en centimes }
+        price: { type: integer, minimum: 0, maximum: 214748364, description: Prix en centimes }
         status: { type: string, enum: [draft, published, cancelled] }
 
     PriceV2:
@@ -1112,6 +1143,13 @@ components:
       properties:
         amount: { type: integer, minimum: 0, description: Prix en centimes }
         currency: { type: string, enum: [EUR] }
+
+    PriceV2Input:
+      allOf:
+        - $ref: "#/components/schemas/PriceV2"
+        - type: object
+          properties:
+            amount: { type: integer, maximum: 214748364 }
 
     EventV2:
       type: object
@@ -1139,7 +1177,7 @@ components:
         venue: { type: string, minLength: 2, maxLength: 120 }
         startsAt: { type: string, format: date-time }
         capacity: { type: integer, minimum: 1, maximum: 100000 }
-        price: { $ref: "#/components/schemas/PriceV2" }
+        price: { $ref: "#/components/schemas/PriceV2Input" }
         status: { type: string, enum: [draft, published], default: draft }
 
     EventPatchV2:
@@ -1152,7 +1190,7 @@ components:
         venue: { type: string, minLength: 2, maxLength: 120 }
         startsAt: { type: string, format: date-time }
         capacity: { type: integer, minimum: 1, maximum: 100000 }
-        price: { $ref: "#/components/schemas/PriceV2" }
+        price: { $ref: "#/components/schemas/PriceV2Input" }
         status: { type: string, enum: [draft, published, cancelled] }
 
     Ticket:

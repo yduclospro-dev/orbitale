@@ -5,6 +5,7 @@ import json
 import secrets
 import uuid
 
+from ..config import MAX_ORDER_QUANTITY, MAX_ORDER_TOTAL_CENTS
 from ..db import Database, PostgresDatabase
 from ..errors import Problem, not_found
 from .events import now
@@ -29,8 +30,8 @@ class OrdersService:
     def create(
         self, event_id: str, quantity: int, buyer_email: str, idempotency_key: str | None = None,
     ) -> tuple[int, dict[str, str], dict, bool]:
-        if type(quantity) is not int or not 1 <= quantity <= 10:
-            raise ValueError("La quantité doit être comprise entre 1 et 10")
+        if type(quantity) is not int or not 1 <= quantity <= MAX_ORDER_QUANTITY:
+            raise ValueError(f"La quantité doit être comprise entre 1 et {MAX_ORDER_QUANTITY}")
 
         request_body = {"eventId": event_id, "quantity": quantity, "buyerEmail": buyer_email}
         request_hash = hashlib.sha256(
@@ -56,6 +57,10 @@ class OrdersService:
                 raise Problem(422, "validation", "Requête invalide", message,
                               errors=[{"field": "eventId", "message": message}])
 
+            total = event["price_cents"] * quantity
+            if total > MAX_ORDER_TOTAL_CENTS:
+                raise Problem(409, "conflict", "Conflit", "Le total de la commande dépasse la limite autorisée")
+
             reserved = tx.run(
                 "UPDATE events SET sold = sold + ?, version = version + 1, updated_at = ? "
                 "WHERE id = ? AND capacity - sold >= ?",
@@ -66,7 +71,6 @@ class OrdersService:
 
             order_id = str(uuid.uuid4())
             created_at = now()
-            total = event["price_cents"] * quantity
             tx.run(
                 "INSERT INTO orders (id, event_id, buyer_email, quantity, total_cents, currency, status, created_at) "
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",

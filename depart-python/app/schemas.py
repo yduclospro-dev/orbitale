@@ -8,6 +8,8 @@ from email_validator import validate_email
 from pydantic import AfterValidator, AwareDatetime, BaseModel, BeforeValidator, ConfigDict, Field, StringConstraints, field_validator, model_validator
 from pydantic.json_schema import SkipJsonSchema
 
+from .config import MAX_EVENT_PRICE_CENTS, MAX_ORDER_QUANTITY
+
 
 def _iso_texte(v):
     """Pydantic accepterait un nombre comme timestamp Unix : on exige une date ISO 8601 en texte."""
@@ -17,6 +19,15 @@ def _iso_texte(v):
 
 
 IsoDateTime = Annotated[AwareDatetime, BeforeValidator(_iso_texte)]
+
+
+def _integer_json(value: object) -> object:
+    if isinstance(value, float) and value.is_integer():
+        return int(value)
+    return value
+
+
+JsonInteger = Annotated[int, Field(strict=True), BeforeValidator(_integer_json)]
 
 
 def _email(value: str) -> str:
@@ -33,8 +44,8 @@ class EventCreate(Strict):
     description: Annotated[str, Field(max_length=2000)] | None = None
     venue: Annotated[str, StringConstraints(min_length=2, max_length=120)]
     startsAt: IsoDateTime  # date ISO 8601 avec fuseau horaire
-    capacity: Annotated[int, Field(ge=1, le=100_000, strict=True)]
-    price: Annotated[int, Field(ge=0, strict=True)]  # en centimes
+    capacity: Annotated[JsonInteger, Field(ge=1, le=100_000)]
+    price: Annotated[JsonInteger, Field(ge=0, le=MAX_EVENT_PRICE_CENTS)]  # en centimes
     status: Literal["draft", "published"] = "draft"
 
 
@@ -45,8 +56,8 @@ class EventPatch(Strict):
     description: Annotated[str, Field(max_length=2000)] | None = None
     venue: Annotated[str, Field(min_length=2, max_length=120)] | SkipJsonSchema[None] = None
     startsAt: IsoDateTime | SkipJsonSchema[None] = None
-    capacity: Annotated[int, Field(ge=1, le=100_000, strict=True)] | SkipJsonSchema[None] = None
-    price: Annotated[int, Field(ge=0, strict=True)] | SkipJsonSchema[None] = None
+    capacity: Annotated[JsonInteger, Field(ge=1, le=100_000)] | SkipJsonSchema[None] = None
+    price: Annotated[JsonInteger, Field(ge=0, le=MAX_EVENT_PRICE_CENTS)] | SkipJsonSchema[None] = None
     status: Literal["draft", "published", "cancelled"] | SkipJsonSchema[None] = None
 
     @field_validator("title", "venue", "startsAt", "capacity", "price", "status", mode="before")
@@ -64,7 +75,7 @@ class EventPatch(Strict):
 
 
 class PriceV2(Strict):
-    amount: Annotated[int, Field(ge=0, strict=True)]
+    amount: Annotated[JsonInteger, Field(ge=0, le=MAX_EVENT_PRICE_CENTS)]
     currency: Literal["EUR"]
 
 
@@ -73,7 +84,7 @@ class EventCreateV2(Strict):
     description: Annotated[str, Field(max_length=2000)] | None = None
     venue: Annotated[str, StringConstraints(min_length=2, max_length=120)]
     startsAt: IsoDateTime
-    capacity: Annotated[int, Field(ge=1, le=100_000, strict=True)]
+    capacity: Annotated[JsonInteger, Field(ge=1, le=100_000)]
     price: PriceV2
     status: Literal["draft", "published"] = "draft"
 
@@ -85,7 +96,7 @@ class EventPatchV2(Strict):
     description: Annotated[str, Field(max_length=2000)] | None = None
     venue: Annotated[str, Field(min_length=2, max_length=120)] | SkipJsonSchema[None] = None
     startsAt: IsoDateTime | SkipJsonSchema[None] = None
-    capacity: Annotated[int, Field(ge=1, le=100_000, strict=True)] | SkipJsonSchema[None] = None
+    capacity: Annotated[JsonInteger, Field(ge=1, le=100_000)] | SkipJsonSchema[None] = None
     price: PriceV2 | SkipJsonSchema[None] = None
     status: Literal["draft", "published", "cancelled"] | SkipJsonSchema[None] = None
 
@@ -105,7 +116,7 @@ class EventPatchV2(Strict):
 
 class OrderCreate(Strict):
     eventId: UUID
-    quantity: Annotated[int, Field(ge=1, le=10, strict=True)]
+    quantity: Annotated[JsonInteger, Field(ge=1, le=MAX_ORDER_QUANTITY)]
     buyerEmail: Annotated[str, Field(json_schema_extra={"format": "email"}), AfterValidator(_email)]
 
 
