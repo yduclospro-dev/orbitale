@@ -74,15 +74,24 @@ public class ProblemMiddleware(
     {
         context.Response.ContentLength = null;
 
-        var body = new
+        var body = new Dictionary<string, object>
         {
-            type = ProblemBase + problem.Slug,
-            title = problem.Title,
-            status = problem.Status,
-            detail = problem.Detail,
-            instance = context.Request.Path.ToString()
-                + context.Request.QueryString.ToString()
+            ["type"] = ProblemBase + problem.Slug,
+            ["title"] = problem.Title,
+            ["status"] = problem.Status,
+            ["instance"] = context.Request.Path.ToString()
+            + context.Request.QueryString.ToString()
         };
+
+        if (!string.IsNullOrEmpty(problem.Detail))
+        {
+            body["detail"] = problem.Detail;
+        }
+
+        if (problem.Errors is not null)
+        {
+            body["errors"] = problem.Errors;
+        }
 
         return Results.Json(
             body,
